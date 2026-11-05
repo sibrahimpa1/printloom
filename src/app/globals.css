@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #17172b;
+  --color-ink-2: #3b3b55;
+  --color-muted: #6e6e86;
+  --color-line: #e7e3dc;
+  --color-cream: #fbf8f3;
+  --color-paper: #ffffff;
+  --color-brand: #5b4bdb;
+  --color-brand-600: #4b3cc4;
+  --color-brand-50: #efedfd;
+  --color-coral: #ff7a59;
+  --color-coral-50: #fff1ec;
+  --color-mint: #12a07a;
+  --color-mint-50: #e6f6f1;
+  --color-amber: #c98a12;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, serif;
+}
+
+html { -webkit-font-smoothing: antialiased; }
+body { background: var(--color-cream); color: var(--color-ink); font-family: var(--font-sans); }
+
+/* Component classes live in a layer so Tailwind utilities (w-32, px-5…) can override them. */
+@layer components {
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; border-radius: .7rem; padding: .6rem 1rem; font-weight: 600; font-size: .9rem; transition: background .15s, box-shadow .15s, transform .05s; white-space: nowrap; }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-primary { background: var(--color-brand); color: white; box-shadow: 0 1px 0 rgba(255,255,255,.2) inset, 0 6px 16px -6px rgba(91,75,219,.6); }
+.btn-primary:hover:not(:disabled) { background: var(--color-brand-600); }
+.btn-dark { background: var(--color-ink); color: white; }
+.btn-dark:hover:not(:disabled) { background: #000; }
+.btn-ghost { background: transparent; color: var(--color-ink-2); }
+.btn-ghost:hover:not(:disabled) { background: rgba(23,23,43,.06); }
+.btn-outline { background: white; color: var(--color-ink); border: 1px solid var(--color-line); }
+.btn-outline:hover:not(:disabled) { border-color: #cfc9be; background: #fffdfa; }
+.btn-sm { padding: .4rem .7rem; font-size: .8rem; border-radius: .55rem; }
+.card { background: var(--color-paper); border: 1px solid var(--color-line); border-radius: 1rem; }
+.input { width: 100%; border: 1px solid var(--color-line); background: white; border-radius: .6rem; padding: .55rem .75rem; font-size: .9rem; outline: none; transition: border-color .15s, box-shadow .15s; }
+.input:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px rgba(91,75,219,.15); }
+.label { display: block; font-size: .78rem; font-weight: 600; color: var(--color-ink-2); margin-bottom: .35rem; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; border-radius: 999px; padding: .15rem .6rem; font-size: .72rem; font-weight: 600; }
+.table-clean { width: 100%; font-size: .85rem; }
+.table-clean th { text-align: left; font-weight: 600; color: var(--color-muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; padding: .6rem .75rem; border-bottom: 1px solid var(--color-line); }
+.table-clean td { padding: .65rem .75rem; border-bottom: 1px solid #f1ede6; vertical-align: middle; }
+.table-clean tr:last-child td { border-bottom: 0; }
+.display { font-family: var(--font-display); letter-spacing: -0.02em; }
+}

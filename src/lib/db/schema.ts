@@ -1,0 +1,147 @@
+import {
+  pgTable, text, timestamp, integer, jsonb, boolean, uuid, index, uniqueIndex, numeric,
+} from "drizzle-orm/pg-core";
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull(),
+  name: text("name").notNull().default(""),
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ["user", "admin"] }).notNull().default("user"),
+  stripeCustomerId: text("stripe_customer_id"),
+  bonusCredits: integer("bonus_credits").notNull().default(0),
+  disabled: boolean("disabled").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("users_email_idx").on(t.email)]);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha256(token) — the raw token only lives in the cookie
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  userAgent: text("user_agent"),
+}, (t) => [index("sessions_user_idx").on(t.userId)]);
+
+export const subscriptions = pgTable("subscriptions", {
+  id: text("id").primaryKey(), // Stripe subscription id (or demo_… in demo billing)
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  status: text("status").notNull(), // Stripe status: active, trialing, past_due, canceled, …
+  plan: text("plan", { enum: ["creator", "pro"] }).notNull(),
+  interval: text("interval", { enum: ["month", "year"] }).notNull(),
+  priceId: text("price_id"),
+  amountCents: integer("amount_cents").notNull().default(0),
+  currentPeriodStart: timestamp("current_period_start", { withTimezone: true }).notNull(),
+  currentPeriodEnd: timestamp("current_period_end", { withTimezone: true }).notNull(),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
+  demo: boolean("demo").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("subscriptions_user_idx").on(t.userId)]);
+
+/** Processed Stripe events — makes webhook handling idempotent. */
+export const stripeEvents = pgTable("stripe_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const categories = pgTable("categories", {
+  slug: text("slug").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind", { enum: ["document", "spreadsheet"] }).notNull(),
+  description: text("description").notNull().default(""),
+  icon: text("icon").notNull().default("file"),
+  enabled: boolean("enabled").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["document", "spreadsheet"] }).notNull(),
+  categorySlug: text("category_slug").notNull(),
+  title: text("title").notNull(),
+  status: text("status", { enum: ["queued", "generating", "ready", "failed"] }).notNull().default("ready"),
+  error: text("error"),
+  spec: jsonb("spec"),
+  params: jsonb("params"),
+  editorState: jsonb("editor_state"),
+  version: integer("version").notNull().default(1),
+  fromTemplateId: uuid("from_template_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+}, (t) => [index("projects_user_idx").on(t.userId, t.updatedAt)]);
+
+export const templates = pgTable("templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull().default(""),
+  categorySlug: text("category_slug").notNull(),
+  kind: text("kind", { enum: ["document", "spreadsheet"] }).notNull(),
+  spec: jsonb("spec").notNull(),
+  premium: boolean("premium").notNull().default(false),
+  published: boolean("published").notNull().default(true),
+  featured: boolean("featured").notNull().default(false),
+  uses: integer("uses").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("templates_slug_idx").on(t.slug)]);
+
+/** One row per AI generation: credits charged, tokens and cost. */
+export const aiUsage = pgTable("ai_usage", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id"),
+  kind: text("kind").notNull(), // document | spreadsheet
+  categorySlug: text("category_slug"),
+  status: text("status", { enum: ["pending", "succeeded", "failed"] }).notNull().default("pending"),
+  credits: integer("credits").notNull(),
+  model: text("model"),
+  demo: boolean("demo").notNull().default(false),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  costUsd: numeric("cost_usd", { precision: 12, scale: 6 }).notNull().default("0"),
+  durationMs: integer("duration_ms"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("ai_usage_user_idx").on(t.userId, t.createdAt), index("ai_usage_created_idx").on(t.createdAt)]);
+
+export const assets = pgTable("assets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  bytes: integer("bytes").notNull(),
+  name: text("name").notNull().default(""),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const googleAccounts = pgTable("google_accounts", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email"),
+  refreshTokenEnc: text("refresh_token_enc").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const activity = pgTable("activity", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id"),
+  action: text("action").notNull(),
+  detail: jsonb("detail"),
+  ip: text("ip"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("activity_created_idx").on(t.createdAt), index("activity_user_idx").on(t.userId, t.action, t.createdAt)]);
+
+export const exportsLog = pgTable("exports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull(),
+  format: text("format").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type User = typeof users.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type Template = typeof templates.$inferSelect;
+export type Category = typeof categories.$inferSelect;

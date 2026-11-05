@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: printloom
+          POSTGRES_PASSWORD: printloom
+          POSTGRES_DB: printloom
+        ports: ["5446:5432"]
+        options: >-
+          --health-cmd "pg_isready -U printloom" --health-interval 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://printloom:printloom@localhost:5446/printloom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: node scripts/migrate.mjs
+      - run: npm test
+      - run: npm run build
+
+  spreadsheets-in-libreoffice:
+    # Independent check: LibreOffice recalculates every generated workbook
+    # and must agree with Printloom's formula engine cell by cell.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: npm ci
+      - run: npm run verify:xlsx
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t printloom .

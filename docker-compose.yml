@@ -1,0 +1,51 @@
+# Local stack. `docker compose up -d db` is enough for `npm run dev`;
+# `docker compose up --build` runs the whole product (web + worker + db).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: printloom
+      POSTGRES_PASSWORD: printloom
+      POSTGRES_DB: printloom
+    ports:
+      - "127.0.0.1:5446:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U printloom"]
+      interval: 3s
+      retries: 20
+
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://printloom:printloom@db:5432/printloom
+      STORAGE_DIR: /data
+      APP_URL: ${APP_URL:-http://localhost:3200}
+    ports:
+      - "3200:3200"
+    volumes:
+      - storage:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://printloom:printloom@db:5432/printloom
+      STORAGE_DIR: /data
+    volumes:
+      - storage:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      web: # web applies the migrations
+        condition: service_started
+    command: ["npx", "tsx", "src/worker.ts"]
+
+volumes:
+  pgdata:
+  storage:
