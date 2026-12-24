@@ -9,6 +9,7 @@ import { CATEGORIES, getCategory } from "../src/lib/catalog";
 import { demoDocument } from "../src/lib/ai/demo";
 import { assembleDoc, sheetTheme } from "../src/lib/ai/generate";
 import { buildSheetSpec, getBlueprint } from "../src/lib/sheet/blueprints";
+import { env } from "../src/lib/env";
 import { hashPassword } from "../src/lib/auth/password";
 import type { GenerateParams } from "../src/lib/ai/schemas";
 
@@ -56,6 +57,8 @@ async function main() {
   const email = (process.env.SEED_ADMIN_EMAIL ?? "admin@printloom.local").toLowerCase();
   const password = process.env.SEED_ADMIN_PASSWORD;
   const [existing] = await db.select().from(schema.users).where(eq(schema.users.email, email));
+  // The example password is public, so it may only ever protect a database on this machine.
+  if (password === "printloom-admin-dev" && !env.isLocal) throw new Error("Set your own SEED_ADMIN_PASSWORD before seeding a deployed app.");
   if (!existing && password) {
     await db.insert(schema.users).values({ email, name: "Printloom Admin", role: "admin", passwordHash: await hashPassword(password) });
     console.log(`Created admin ${email}`);

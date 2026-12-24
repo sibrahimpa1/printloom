@@ -1,5 +1,5 @@
 import type { Block, DocSpec, Page, Theme } from "./types";
-import { FONTS, fontStack } from "./themes";
+import { fontFaceCss, fontStack } from "./fonts";
 
 /**
  * One renderer for every surface: the editor's live preview (iframe srcDoc),
@@ -16,6 +16,8 @@ export interface RenderOptions {
   resolveImage?: (block: Extract<Block, { type: "image" }>) => string | undefined;
   /** Only render these page indexes (thumbnails). */
   pages?: number[];
+  /** Resolve a font file to a URL. Default: the app's own /fonts folder; the PDF passes data URIs. */
+  fontSrc?: (file: string) => string;
 }
 
 export function esc(s: string | undefined | null): string {
@@ -40,13 +42,6 @@ export const PAGE_SIZES = {
 } as const;
 
 const MARGINS = { narrow: 0.5, normal: 0.75, wide: 1 } as const;
-
-export function googleFontsHref(theme: Theme): string {
-  const fams = Array.from(new Set([theme.headingFont, theme.bodyFont]))
-    .filter((f) => FONTS.some((x) => x.name === f))
-    .map((f) => `family=${encodeURIComponent(f).replace(/%20/g, "+")}:ital,wght@0,400;0,600;0,700;1,400`);
-  return `https://fonts.googleapis.com/css2?${fams.join("&")}&display=swap`;
-}
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -105,7 +100,7 @@ function renderBlock(b: Block, opts: RenderOptions): string {
       return `<div ${attrs}><div class="cal-head"><span class="cal-month">${MONTHS[b.month - 1]}</span><span class="cal-year">${b.year}</span></div>${b.note ? `<div class="cal-note">${inline(b.note)}</div>` : ""}<table class="cal-grid" style="--weeks:${weeks.length}">${head}${rows}</table></div>`;
     }
     case "image": {
-      const src = opts.resolveImage?.(b) ?? b.url;
+      const src = opts.resolveImage?.(b);
       const img = src
         ? `<img src="${esc(src)}" alt="${esc(b.caption)}" style="height:${b.height}px"/>`
         : `<div class="img-placeholder" style="height:${b.height}px">Image</div>`;
@@ -125,12 +120,17 @@ function renderPage(p: Page, i: number, total: number, spec: DocSpec, opts: Rend
   return `<section class="page layout-${p.layout}" data-page="${esc(p.id)}" data-index="${i}" data-total="${total}"><div class="orn"></div><div class="content">${content}</div>${footer}</section>`;
 }
 
-export function docCss(theme: Theme, mode: RenderOptions["mode"]): string {
+/** Second line of defence behind the schema: nothing but a hex colour reaches the stylesheet. */
+const safePalette = (p: Theme["palette"]) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^#[0-9a-fA-F]{6}$/.test(v) ? v : "#000000"])) as Theme["palette"];
+
+export function docCss(input: Theme, mode: RenderOptions["mode"], fontSrc: (file: string) => string = (f) => `/fonts/${f}`): string {
+  const theme = { ...input, palette: safePalette(input.palette) };
   const p = theme.palette;
   const size = PAGE_SIZES[theme.pageSize];
   const m = MARGINS[theme.margins];
   const print = mode === "print";
   return `
+${fontFaceCss([theme.headingFont, theme.bodyFont], fontSrc)}
 @page { size: ${size.css}; margin: 0; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -239,36 +239,12 @@ export function renderDocBody(spec: DocSpec, opts: RenderOptions): string {
   return `<div class="doc">${pages}</div>`;
 }
 
+/**
+ * A complete document. It contains no script in any mode: the editor drives the
+ * preview from outside (a sandboxed, same-origin frame), so document content can
+ * never run code in the app.
+ */
 export function renderDocHtml(spec: DocSpec, opts: RenderOptions): string {
-  const t = spec.theme;
-  const editorScript = opts.mode === "preview"
-    ? `<script>
-document.addEventListener("click", function (e) {
-  var el = e.target.closest("[data-block]"); var pg = e.target.closest("[data-page]");
-  parent.postMessage({ source: "printloom-preview", blockId: el ? el.getAttribute("data-block") : null, pageId: pg ? pg.getAttribute("data-page") : null }, "*");
-});
-window.addEventListener("message", function (e) {
-  var d = e.data || {};
-  if (d.type === "render") {
-    // Live update without reloading the iframe, so scroll position and fonts are kept.
-    document.getElementById("pl-css").textContent = d.css;
-    var f = document.getElementById("pl-fonts"); if (f.getAttribute("href") !== d.fonts) f.setAttribute("href", d.fonts);
-    document.getElementById("pl-root").innerHTML = d.body;
-    fit();
-  }
-  if (d.scrollTo) { var t = document.querySelector('[data-block="' + d.scrollTo + '"]') || document.querySelector('[data-page="' + d.scrollTo + '"]'); if (t) t.scrollIntoView({ block: "center", behavior: "smooth" }); }
-});
-function fit() {
-  var pg = document.querySelector(".page"); if (!pg) return;
-  var z = Math.min(1, (window.innerWidth - 48) / pg.offsetWidth);
-  document.getElementById("pl-root").style.zoom = z;
-}
-window.addEventListener("resize", fit); fit();
-parent.postMessage({ source: "printloom-preview", ready: true }, "*");
-</script>`
-    : "";
-  return `<!doctype html><html><head><meta charset="utf-8"/><title>${esc(spec.title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link id="pl-fonts" rel="stylesheet" href="${googleFontsHref(t)}"/>
-<style id="pl-css">${docCss(t, opts.mode)}</style></head><body><div id="pl-root">${renderDocBody(spec, opts)}</div>${editorScript}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(spec.title)}</title>
+<style id="pl-css">${docCss(spec.theme, opts.mode, opts.fontSrc)}</style></head><body><div id="pl-root">${renderDocBody(spec, opts)}</div></body></html>`;
 }

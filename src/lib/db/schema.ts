@@ -39,11 +39,23 @@ export const subscriptions = pgTable("subscriptions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("subscriptions_user_idx").on(t.userId)]);
 
-/** Processed Stripe events — makes webhook handling idempotent. */
+/**
+ * Stripe events. A row is claimed before the handler runs and marked processed after,
+ * so a crash in between leaves a claim that expires instead of a lost event.
+ */
 export const stripeEvents = pgTable("stripe_events", {
   id: text("id").primaryKey(),
   type: text("type").notNull(),
   receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull().defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }),
+});
+
+/** Fixed-window counters, updated with one atomic upsert. */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull().defaultNow(),
+  count: integer("count").notNull().default(0),
 });
 
 export const categories = pgTable("categories", {
@@ -72,6 +84,10 @@ export const projects = pgTable("projects", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  /** A worker owns a generating project until this time; after it, another worker may take over. */
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  attempts: integer("attempts").notNull().default(0),
 }, (t) => [index("projects_user_idx").on(t.userId, t.updatedAt)]);
 
 export const templates = pgTable("templates", {
@@ -113,6 +129,10 @@ export const assets = pgTable("assets", {
   mime: text("mime").notNull(),
   bytes: integer("bytes").notNull(),
   name: text("name").notNull().default(""),
+  width: integer("width"),
+  height: integer("height"),
+  /** Used by a published template, so any signed-in customer may read it. */
+  shared: boolean("shared").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

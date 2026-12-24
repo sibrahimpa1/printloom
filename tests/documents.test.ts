@@ -54,7 +54,7 @@ describe("renderer", () => {
       const spec = assembleDoc(demoDocument(params("planner", 2, s.id)), params("planner", 2, s.id));
       const html = renderDocHtml(spec, { mode: "print" });
       expect(html).toContain(s.theme.palette.primary);
-      expect(html).toContain(encodeURIComponent(s.theme.headingFont).replace(/%20/g, "+"));
+      expect(html).toContain(`@font-face { font-family: '${s.theme.headingFont}'`); // self-hosted, no Google Fonts request
     }
   });
 });

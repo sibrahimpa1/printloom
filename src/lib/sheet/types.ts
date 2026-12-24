@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a #rrggbb colour");
+const text = z.string().max(5_000);
+/** "B2" or "B2:C10" on the same sheet. Row and column limits keep a typo from allocating a huge grid. */
+export const MAX_ROWS = 5_000;
+export const MAX_COLS = 200;
+const rangeRef = z.string().max(40).refine((r) => {
+  try {
+    const { from, to } = parseRange(r);
+    return !r.includes("!") && from.row <= to.row && from.col <= to.col && from.row >= 0 && to.row < MAX_ROWS && to.col < MAX_COLS;
+  } catch {
+    return false;
+  }
+}, "Bad cell range");
+const sheetName = z.string().min(1).max(31).regex(/^[^\\/?*[\]:]+$/, "Sheet names can't contain \\ / ? * [ ] :").refine((n) => !n.startsWith("'") && !n.endsWith("'"), "Sheet names can't start or end with an apostrophe");
+
 /**
  * SheetSpec — a spreadsheet product. Cells hold either a literal value (`v`) or an
  * Excel formula (`f`, without the leading "="). The same spec drives the in-browser
@@ -11,59 +26,59 @@ export const cellStyles = ["title", "subtitle", "header", "label", "input", "cal
 export const cellFormats = ["text", "number", "integer", "plain", "currency", "percent", "date"] as const;
 
 export const cellSchema = z.object({
-  v: z.union([z.string(), z.number(), z.boolean(), z.null()]).optional(),
-  f: z.string().optional(),
+  v: z.union([text, z.number(), z.boolean(), z.null()]).optional(),
+  f: z.string().max(2_000).optional(),
   s: z.enum(cellStyles).optional(),
   fmt: z.enum(cellFormats).optional(),
 });
 
 export const validationSchema = z.object({
-  ref: z.string(), // e.g. "C2:C200"
+  ref: rangeRef, // e.g. "C2:C200"
   kind: z.enum(["list", "decimal", "whole", "date"]),
-  list: z.array(z.string()).optional(), // inline options
-  listRef: z.string().optional(), // e.g. "Budget!$A$12:$A$23"
+  list: z.array(z.string().max(200)).max(200).optional(), // inline options
+  listRef: z.string().max(120).optional(), // e.g. "Budget!$A$12:$A$23"
   min: z.number().optional(),
   max: z.number().optional(),
-  prompt: z.string().optional(),
+  prompt: z.string().max(250).optional(),
 });
 
 export const conditionalSchema = z.object({
-  ref: z.string(),
+  ref: rangeRef,
   kind: z.enum(["dataBar", "negativeRed", "equalsGreen", "overBudget", "colorScale"]),
-  value: z.string().optional(),
+  value: z.string().max(200).optional(),
 });
 
 export const chartSchema = z.object({
   type: z.enum(["column", "bar", "line", "pie", "doughnut"]),
-  title: z.string(),
-  categories: z.string(), // range on the same sheet, e.g. "A5:A16"
-  series: z.array(z.object({ name: z.string(), ref: z.string() })),
+  title: z.string().max(200),
+  categories: rangeRef, // range on the same sheet, e.g. "A5:A16"
+  series: z.array(z.object({ name: z.string().max(200), ref: rangeRef })).max(12),
   /** Top-left cell (0-based col/row) and size in cells. */
-  anchor: z.object({ col: z.number().int(), row: z.number().int(), cols: z.number().int(), rows: z.number().int() }),
+  anchor: z.object({ col: z.number().int().min(0).max(MAX_COLS), row: z.number().int().min(0).max(MAX_ROWS), cols: z.number().int().min(1).max(100), rows: z.number().int().min(1).max(200) }),
 });
 
 export const sheetSchema = z.object({
-  name: z.string(),
-  colWidths: z.array(z.number()),
-  rows: z.array(z.array(cellSchema.nullable())),
-  merges: z.array(z.string()),
-  validations: z.array(validationSchema),
-  conditional: z.array(conditionalSchema),
-  charts: z.array(chartSchema),
+  name: sheetName,
+  colWidths: z.array(z.number().min(1).max(200)).max(MAX_COLS),
+  rows: z.array(z.array(cellSchema.nullable()).max(MAX_COLS)).max(MAX_ROWS),
+  merges: z.array(rangeRef).max(500),
+  validations: z.array(validationSchema).max(200),
+  conditional: z.array(conditionalSchema).max(200),
+  charts: z.array(chartSchema).max(20),
   freeze: z.object({ rows: z.number().int(), cols: z.number().int() }).optional(),
-  tabColor: z.string().optional(),
+  tabColor: hex.optional(),
 });
 
 export const sheetSpecSchema = z.object({
   version: z.literal(1),
   kind: z.literal("spreadsheet"),
-  title: z.string(),
-  subtitle: z.string().optional(),
-  category: z.string(),
-  blueprint: z.string(),
-  currency: z.string(),
-  theme: z.object({ primary: z.string(), accent: z.string(), surface: z.string(), font: z.string() }),
-  sheets: z.array(sheetSchema).min(1),
+  title: z.string().max(300),
+  subtitle: text.optional(),
+  category: z.string().max(60),
+  blueprint: z.string().max(60),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  theme: z.object({ primary: hex, accent: hex, surface: hex, font: z.string().regex(/^[A-Za-z0-9 ]{1,60}$/) }),
+  sheets: z.array(sheetSchema).min(1).max(20).refine((all) => new Set(all.map((s) => s.name.toLowerCase())).size === all.length, "Sheet names must be unique"),
 });
 
 export type Cell = z.infer<typeof cellSchema>;

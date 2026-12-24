@@ -25,6 +25,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     return NextResponse.json({ url });
   } catch (e) {
     if (e instanceof GoogleNotConnectedError) return NextResponse.json({ error: e.message, connect: `/api/google/connect?return=/app/projects/${p.id}` }, { status: 409 });
-    return NextResponse.json({ error: (e as Error).message }, { status: 502 });
+    console.error("[google sheets]", (e as Error).message);
+    return NextResponse.json({ error: "Google Drive didn't accept the file. Try again in a minute." }, { status: 502 });
   }
 }

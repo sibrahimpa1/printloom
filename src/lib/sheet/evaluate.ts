@@ -96,6 +96,13 @@ export function evaluateSpec(spec: SheetSpec): Evaluated {
   const cache = new Map<string, CellValue>();
   const errors: Evaluated["errors"] = [];
 
+  // A few hundred bytes of nested whole-sheet ranges could otherwise keep a server thread busy for minutes.
+  let budget = 1_000_000;
+  const spend = (n: number) => {
+    budget -= n;
+    if (budget < 0) throw new Error("#LIMIT");
+  };
+
   const key = (sheet: string, row: number, col: number) => `${sheet.toLowerCase()}!${row}:${col}`;
 
   // fast-formula-parser is not re-entrant, and evaluating a cell recursively
@@ -111,6 +118,7 @@ export function evaluateSpec(spec: SheetSpec): Evaluated {
     onRange: (ref: { sheet: string; from: { row: number; col: number }; to: { row: number; col: number } }) => {
       const s = byName.get(ref.sheet.toLowerCase());
       const maxRow = Math.min(ref.to.row, s ? s.rows.length : 0);
+      spend(Math.max(0, maxRow - ref.from.row + 1) * Math.max(0, Math.min(ref.to.col, 200) - ref.from.col + 1));
       const out: CellValue[][] = [];
       for (let r = ref.from.row; r <= maxRow; r++) {
         const line: CellValue[] = [];

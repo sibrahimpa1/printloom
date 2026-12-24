@@ -19,6 +19,9 @@ export interface GenerationResult<S> {
   costUsd: number;
 }
 
+/** A failure whose message is written for the customer. Everything else stays in the log. */
+export class UserFacingGenerationError extends Error {}
+
 let client: Anthropic | null = null;
 function anthropic(): Anthropic {
   client ??= new Anthropic({ apiKey: env.anthropicKey, maxRetries: 3, timeout: 10 * 60 * 1000 });
@@ -97,11 +100,11 @@ export async function generateDocument(p: GenerateParams): Promise<GenerationRes
     messages: [{ role: "user", content: docPrompt(p) }],
   });
   const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw new Error("The AI declined this request. Try rephrasing the topic.");
-  if (msg.stop_reason === "max_tokens") throw new Error("The document was too long to generate in one go. Try fewer pages.");
+  if (msg.stop_reason === "refusal") throw new UserFacingGenerationError("The AI declined this request. Try rephrasing the topic.");
+  if (msg.stop_reason === "max_tokens") throw new UserFacingGenerationError("The document was too long to generate in one go. Try fewer pages.");
   const parsed = (msg as unknown as { parsed_output?: AiDoc | null }).parsed_output ?? parseText(msg.content);
   const ai = aiDocSchema.parse(parsed);
-  if (!ai.pages.length) throw new Error("The AI returned an empty document.");
+  if (!ai.pages.length) throw new UserFacingGenerationError("The AI returned an empty document.");
   return {
     spec: assembleDoc(ai, p),
     model: msg.model ?? model,
@@ -153,7 +156,8 @@ ${p.instructions ? `Extra instructions from the creator: ${p.instructions}` : ""
     }],
   });
   const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") throw new Error("The AI declined this request. Try rephrasing the topic.");
+  if (msg.stop_reason === "refusal") throw new UserFacingGenerationError("The AI declined this request. Try rephrasing the topic.");
+  if (msg.stop_reason === "max_tokens") throw new UserFacingGenerationError("The spreadsheet was too long to generate in one go. Try a simpler topic.");
   const parsed = (msg as unknown as { parsed_output?: unknown }).parsed_output ?? parseText(msg.content);
   return {
     spec: buildSheetSpec(bp.id, parsed, ctx),

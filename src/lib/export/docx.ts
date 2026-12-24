@@ -4,7 +4,7 @@ import {
 } from "docx";
 import type { Block, DocSpec, Page } from "../doc/types";
 import { calendarMatrix, weekdayLabels } from "../doc/render-html";
-import { readAsset } from "../storage";
+import { readAssetFor } from "../storage";
 
 /**
  * Word export. DOCX is a flowing format, so we map each DocSpec page to a
@@ -29,7 +29,7 @@ function runs(text: string, base: { color?: string; size?: number; font?: string
   return out;
 }
 
-export async function renderDocx(spec: DocSpec): Promise<Buffer> {
+export async function renderDocx(spec: DocSpec, ownerId?: string): Promise<Buffer> {
   const th = spec.theme;
   const pal = th.palette;
   // Word can't draw dark page backgrounds reliably; keep text readable on white.
@@ -131,8 +131,8 @@ export async function renderDocx(spec: DocSpec): Promise<Buffer> {
         ];
       }
       case "image": {
-        if (!b.assetId) return [];
-        const a = await readAsset(b.assetId).catch(() => null);
+        if (!b.assetId || !ownerId) return [];
+        const a = await readAssetFor(ownerId, b.assetId);
         if (!a) return [];
         const type = a.row.mime === "image/png" ? "png" : a.row.mime === "image/gif" ? "gif" : a.row.mime === "image/jpeg" ? "jpg" : null;
         if (!type) return [];

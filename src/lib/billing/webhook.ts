@@ -4,14 +4,17 @@ import type Stripe from "stripe";
  * Stripe webhook logic, separated from I/O so it can be unit-tested with fakes.
  *
  * Design choices:
- *  - Idempotent: every event id is recorded once; replays are acknowledged and skipped.
+ *  - Idempotent: every event id is claimed once; replays are acknowledged and skipped.
+ *  - Crash-safe: the claim only counts for good once the work is done, so an event whose
+ *    handler died is taken up again when Stripe retries it.
  *  - Order-independent: for subscription events we re-fetch the subscription from
  *    Stripe instead of trusting the (possibly stale) payload, so out-of-order
  *    deliveries can't roll a subscription back to an older state.
  */
 export interface WebhookDeps {
-  /** Insert the event id; return false if it was already processed. */
-  markProcessed(eventId: string, type: string): Promise<boolean>;
+  /** Claim the event: "claimed", "done" (already processed) or "busy" (someone is on it right now). */
+  claim(eventId: string, type: string): Promise<"claimed" | "done" | "busy">;
+  markProcessed(eventId: string): Promise<void>;
   /** Re-fetch + store the subscription; returns the user id it belongs to. */
   syncSubscription(subscriptionId: string): Promise<string | null>;
   /** Store a subscription that Stripe already deleted (it can't be re-fetched as active). */
@@ -19,7 +22,7 @@ export interface WebhookDeps {
   log(userId: string | null, action: string, detail: Record<string, unknown>): Promise<void>;
 }
 
-export type WebhookOutcome = "processed" | "duplicate" | "ignored";
+export type WebhookOutcome = "processed" | "duplicate" | "busy" | "ignored";
 
 const SUB_EVENTS = new Set([
   "customer.subscription.created",
@@ -32,8 +35,14 @@ const SUB_EVENTS = new Set([
 const idOf = (x: string | { id: string } | null | undefined) => (typeof x === "string" ? x : x?.id ?? null);
 
 export async function handleStripeEvent(event: Stripe.Event, deps: WebhookDeps): Promise<WebhookOutcome> {
-  if (!(await deps.markProcessed(event.id, event.type))) return "duplicate";
+  const claim = await deps.claim(event.id, event.type);
+  if (claim !== "claimed") return claim === "done" ? "duplicate" : "busy";
+  const outcome = await apply(event, deps);
+  await deps.markProcessed(event.id);
+  return outcome;
+}
 
+async function apply(event: Stripe.Event, deps: WebhookDeps): Promise<"processed" | "ignored"> {
   if (event.type === "checkout.session.completed") {
     const s = event.data.object as Stripe.Checkout.Session;
     const subId = idOf(s.subscription as string | { id: string } | null);

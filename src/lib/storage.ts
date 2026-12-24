@@ -1,12 +1,14 @@
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { eq, inArray } from "drizzle-orm";
 import { env } from "./env";
 import { db, schema } from "./db";
-import { eq } from "drizzle-orm";
+import { sniffImage } from "./image";
+import type { DocSpec } from "./doc/types";
 
 /**
  * Asset storage on local disk (a Docker volume in production). The interface is
- * small on purpose — swapping in S3/R2 means re-implementing these three calls.
+ * small on purpose: swapping in S3/R2 means re-implementing these calls.
  */
 const root = () => resolve(env.storageDir, "assets");
 const pathFor = (id: string) => {
@@ -14,27 +16,51 @@ const pathFor = (id: string) => {
   return join(root(), id);
 };
 
-export const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
 export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 
-export async function saveAsset(userId: string, data: Buffer, mime: string, name: string) {
-  if (!ALLOWED_IMAGE_TYPES.includes(mime)) throw new Error("Unsupported image type");
-  if (data.length > MAX_ASSET_BYTES) throw new Error("Image is larger than 5 MB");
-  const [row] = await db.insert(schema.assets).values({ userId, mime, bytes: data.length, name: name.slice(0, 200) }).returning();
-  await mkdir(root(), { recursive: true });
-  await writeFile(pathFor(row.id), data);
+export class BadImageError extends Error {}
+
+export async function saveAsset(userId: string, data: Buffer, name: string) {
+  if (data.length > MAX_ASSET_BYTES) throw new BadImageError("Images must be under 5 MB.");
+  const info = sniffImage(data);
+  if (!info) throw new BadImageError("Use a PNG, JPG, WEBP, GIF or SVG file.");
+  const [row] = await db.insert(schema.assets).values({ userId, mime: info.mime, width: info.width, height: info.height, bytes: data.length, name: name.slice(0, 200) }).returning();
+  try {
+    await mkdir(root(), { recursive: true });
+    await writeFile(pathFor(row.id), data);
+  } catch (e) {
+    await db.delete(schema.assets).where(eq(schema.assets.id, row.id));
+    throw e;
+  }
   return row;
 }
 
-export async function readAsset(id: string) {
+/** Read an asset on behalf of a user: their own, or one that ships with a published template. */
+export async function readAssetFor(userId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [row] = await db.select().from(schema.assets).where(eq(schema.assets.id, id));
-  if (!row) return null;
-  return { row, data: await readFile(pathFor(id)) };
+  if (!row || (row.userId !== userId && !row.shared)) return null;
+  const data = await readFile(pathFor(id)).catch(() => null);
+  return data ? { row, data } : null;
 }
 
-export async function readAssetDataUri(id: string): Promise<string | null> {
-  const a = await readAsset(id);
-  return a ? `data:${a.row.mime};base64,${a.data.toString("base64")}` : null;
+export const assetIdsOf = (spec: DocSpec): string[] => [
+  ...new Set(spec.pages.flatMap((p) => p.blocks).flatMap((b) => (b.type === "image" && b.assetId ? [b.assetId] : []))),
+];
+
+/** Images as data URIs, for the PDF and the server-side checks. Anything the owner may not read is left out. */
+export async function inlineImages(spec: DocSpec, ownerId: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  for (const id of assetIdsOf(spec)) {
+    const a = await readAssetFor(ownerId, id);
+    if (a) map.set(id, `data:${a.row.mime};base64,${a.data.toString("base64")}`);
+  }
+  return map;
+}
+
+export async function shareAssets(spec: DocSpec) {
+  const ids = assetIdsOf(spec);
+  if (ids.length) await db.update(schema.assets).set({ shared: true }).where(inArray(schema.assets.id, ids));
 }
 
 export async function deleteAsset(id: string) {

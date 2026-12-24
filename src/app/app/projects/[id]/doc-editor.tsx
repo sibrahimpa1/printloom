@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Copy, ImagePlus, Plus, Trash2, Type, LayoutPanelTop, Palette as PaletteIcon, Loader2 } from "lucide-react";
 import { type Block, type BlockType, type DocSpec, type Page, BLOCK_LABELS, blankBlock, newId } from "@/lib/doc/types";
-import { renderDocHtml, renderDocBody, docCss, googleFontsHref } from "@/lib/doc/render-html";
+import { renderDocHtml, renderDocBody, docCss } from "@/lib/doc/render-html";
 import { FONTS, STYLE_PRESETS } from "@/lib/doc/themes";
 import { useProjectState } from "./use-project-state";
 import { EditorToolbar, type Capabilities } from "./toolbar";
@@ -18,6 +18,15 @@ const move = <T,>(arr: T[], from: number, to: number) => {
   copy.splice(to, 0, x);
   return copy;
 };
+
+const assetUrl = (b: Extract<Block, { type: "image" }>) => (b.assetId ? `/api/assets/${b.assetId}` : undefined);
+
+/** Scale the pages down to the width of the frame. */
+function fit(d: Document) {
+  const page = d.querySelector<HTMLElement>(".page");
+  const root = d.getElementById("pl-root");
+  if (page && root) root.style.zoom = String(Math.min(1, ((d.defaultView?.innerWidth ?? 800) - 48) / page.offsetWidth));
+}
 
 const snippet = (b: Block): string => {
   switch (b.type) {
@@ -47,17 +56,20 @@ export function DocEditor({ projectId, initial, version, editorState, caps }: { 
   const block = page?.blocks.find((b) => b.id === blockId) ?? null;
 
   // Initial iframe document (never re-created, so scroll position survives edits).
-  const initialHtml = useMemo(() => renderDocHtml(initial, { mode: "preview", resolveImage: (b) => (b.assetId ? `/api/assets/${b.assetId}` : b.url) }), [initial]);
+  const initialHtml = useMemo(() => renderDocHtml(initial, { mode: "preview", resolveImage: assetUrl }), [initial]);
+
+  const doc = () => (ready.current ? frame.current?.contentDocument ?? null : null);
+  const scrollTo = useCallback((id: string, smooth = true) => {
+    const el = doc()?.querySelector(`[data-block="${id}"], [data-page="${id}"]`);
+    el?.scrollIntoView({ block: "center", behavior: smooth ? "smooth" : "auto" });
+  }, []);
 
   const pushPreview = useCallback(() => {
-    const win = frame.current?.contentWindow;
-    if (!win || !ready.current) return;
-    win.postMessage({
-      type: "render",
-      css: docCss(spec.theme, "preview"),
-      fonts: googleFontsHref(spec.theme),
-      body: renderDocBody(spec, { mode: "preview", selectedBlockId: blockId, resolveImage: (b) => (b.assetId ? `/api/assets/${b.assetId}` : b.url) }),
-    }, "*");
+    const d = doc();
+    if (!d) return;
+    d.getElementById("pl-css")!.textContent = docCss(spec.theme, "preview");
+    d.getElementById("pl-root")!.innerHTML = renderDocBody(spec, { mode: "preview", selectedBlockId: blockId, resolveImage: assetUrl });
+    fit(d);
   }, [spec, blockId]);
 
   useEffect(() => {
@@ -65,36 +77,33 @@ export function DocEditor({ projectId, initial, version, editorState, caps }: { 
     return () => clearTimeout(t);
   }, [pushPreview]);
 
-  // With SSR the iframe can finish loading before hydration attaches onLoad — check directly.
-  useEffect(() => {
-    if (frame.current?.contentDocument?.readyState === "complete" && frame.current.contentDocument.getElementById("pl-root")) {
-      ready.current = true;
-      pushPreview();
-      const target = editorState?.blockId ?? editorState?.pageId;
-      if (target) frame.current.contentWindow?.postMessage({ scrollTo: target }, "*");
-    }
+  // The preview frame is sandboxed without scripts; the editor listens and draws from out here.
+  const attach = useCallback(() => {
+    const d = frame.current?.contentDocument;
+    if (!d?.getElementById("pl-root") || d.readyState !== "complete" || ready.current) return;
+    ready.current = true;
+    d.addEventListener("click", (e) => {
+      const at = (sel: string) => (e.target as Element).closest?.(sel);
+      const b = at("[data-block]")?.getAttribute("data-block") ?? null;
+      const p = at("[data-page]")?.getAttribute("data-page");
+      if (p) setPageId(p);
+      setBlockId(b);
+      if (b) setTab("block");
+    });
+    d.defaultView?.addEventListener("resize", () => fit(d));
+    fit(d);
+    const target = editorState?.blockId ?? editorState?.pageId;
+    if (target) scrollTo(target, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    const onMsg = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.data?.source !== "printloom-preview") return;
-      if (e.data.ready) return;
-      if (e.data.pageId) setPageId(e.data.pageId);
-      setBlockId(e.data.blockId ?? null);
-      if (e.data.blockId) setTab("block");
-    };
-    window.addEventListener("message", onMsg);
-    return () => window.removeEventListener("message", onMsg);
-  }, []);
+  // With SSR the frame can finish loading before hydration attaches onLoad.
+  useEffect(attach, [attach]);
 
   // Remember where the user is (continue where you left off).
   useEffect(() => {
     const t = setTimeout(() => saveEditorState({ pageId, blockId, tab }), 800);
     return () => clearTimeout(t);
   }, [pageId, blockId, tab, saveEditorState]);
-
-  const scrollTo = (id: string) => frame.current?.contentWindow?.postMessage({ scrollTo: id }, "*");
 
   // ── mutations ──────────────────────────────────────────────────────
   const updatePage = (pid: string, fn: (p: Page) => Page) => setSpec((s) => ({ ...s, pages: s.pages.map((p) => (p.id === pid ? fn(p) : p)) }));
@@ -192,13 +201,8 @@ export function DocEditor({ projectId, initial, version, editorState, caps }: { 
             title="Live preview"
             srcDoc={initialHtml}
             className="h-full w-full border-0"
-            onLoad={() => {
-              // The iframe's own "ready" ping can fire before React subscribes, so onLoad is the source of truth.
-              ready.current = true;
-              pushPreview();
-              const target = editorState?.blockId ?? editorState?.pageId;
-              if (target) frame.current?.contentWindow?.postMessage({ scrollTo: target }, "*");
-            }}
+            sandbox="allow-same-origin"
+            onLoad={attach}
           />
         </main>
 
@@ -408,7 +412,7 @@ function BlockFields({ block, update }: { block: Block; update: (p: Partial<Bloc
             const res = await fetch("/api/assets", { method: "POST", body: fd });
             const j = await res.json();
             setUploading(false);
-            if (res.ok) update({ assetId: j.id, url: undefined });
+            if (res.ok) update({ assetId: j.id });
             else setErr(j.error);
           }} />
         </label>

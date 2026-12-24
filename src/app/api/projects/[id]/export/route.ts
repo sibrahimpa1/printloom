@@ -9,6 +9,9 @@ import { renderDocx } from "@/lib/export/docx";
 import { buildXlsx } from "@/lib/sheet/xlsx";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
+import { BusyError } from "@/lib/export/gate";
+import { inlineImages } from "@/lib/storage";
+import { allow } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 
 export const runtime = "nodejs";
@@ -28,7 +31,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const p = await getOwnedProject(user, (await params).id);
   if (!p || p.status !== "ready" || !p.spec) return NextResponse.json({ error: "not found" }, { status: 404 });
   const format = new URL(req.url).searchParams.get("format") as keyof typeof TYPES | null;
-  if (!format || !(format in TYPES)) return NextResponse.json({ error: "Unknown format" }, { status: 400 });
+  if (!format || !Object.hasOwn(TYPES, format)) return NextResponse.json({ error: "Unknown format" }, { status: 400 });
   if ((format === "xlsx") !== (p.kind === "spreadsheet")) return NextResponse.json({ error: "Format not available for this product" }, { status: 400 });
 
   // Paywall: downloads are a paid feature, enforced on the server.
@@ -37,10 +40,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ error: "Downloads are available on the Creator and Pro plans.", upgrade: "/pricing" }, { status: 402 });
   }
 
+  if (!(await allow(`export:${user.id}`, 60, 3600))) return NextResponse.json({ error: "Too many downloads in an hour. Try again shortly." }, { status: 429 });
+
   let body: Buffer;
-  if (format === "pdf") body = await renderPdf(p.spec as DocSpec);
-  else if (format === "docx") body = await renderDocx(p.spec as DocSpec);
-  else body = await buildXlsx(p.spec as SheetSpec);
+  try {
+    if (format === "pdf") body = await renderPdf(p.spec as DocSpec, await inlineImages(p.spec as DocSpec, user.id));
+    else if (format === "docx") body = await renderDocx(p.spec as DocSpec, user.id);
+    else body = await buildXlsx(p.spec as SheetSpec);
+  } catch (e) {
+    if (e instanceof BusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "retry-after": "60" } });
+    console.error(`[export] ${p.id} ${format}:`, (e as Error).message);
+    return NextResponse.json({ error: "The file could not be made. Your product is safe; try again." }, { status: 500 });
+  }
 
   await db.insert(schema.exportsLog).values({ userId: user.id, projectId: p.id, format });
   await logActivity(user.id, "project.exported", { projectId: p.id, format });

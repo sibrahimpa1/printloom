@@ -1,7 +1,10 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { env } from "./env";
 
-const key = () => createHash("sha256").update(`printloom:${env.appSecret}`).digest();
+const key = () => {
+  if (!env.appSecret) throw new Error("APP_SECRET must be 32 or more random characters");
+  return createHash("sha256").update(`printloom:${env.appSecret}`).digest();
+};
 
 /** AES-256-GCM for secrets at rest (Google refresh tokens). */
 export function encrypt(plain: string): string {

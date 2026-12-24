@@ -1,15 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { db, schema } from "../db";
 import { env } from "../env";
 import type { User } from "../db/schema";
 
 /**
  * Database sessions: the cookie carries a random 256-bit token; only its SHA-256
- * is stored, so a leaked sessions table can't be replayed. Sessions slide: they
- * are extended when used in the second half of their lifetime.
+ * is stored, so a leaked sessions table can't be replayed.
  */
 export const SESSION_COOKIE = "pl_session";
 const TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -37,20 +36,23 @@ export async function destroySession() {
   jar.delete(SESSION_COOKIE);
 }
 
+/** Sign out everywhere except here (after a password change). */
+export async function destroyOtherSessions(userId: string) {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  await db.delete(schema.sessions).where(and(eq(schema.sessions.userId, userId), token ? ne(schema.sessions.id, sha256(token)) : undefined));
+}
+
 export async function getUser(): Promise<User | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   const id = sha256(token);
   const rows = await db
-    .select({ user: schema.users, expiresAt: schema.sessions.expiresAt })
+    .select({ user: schema.users })
     .from(schema.sessions)
     .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
     .where(and(eq(schema.sessions.id, id), gt(schema.sessions.expiresAt, new Date())));
   const row = rows[0];
   if (!row || row.user.disabled) return null;
-  if (row.expiresAt.getTime() - Date.now() < TTL_MS / 2) {
-    await db.update(schema.sessions).set({ expiresAt: new Date(Date.now() + TTL_MS) }).where(eq(schema.sessions.id, id));
-  }
   return row.user;
 }
 
@@ -66,7 +68,11 @@ export async function requireAdmin(): Promise<User> {
   return u;
 }
 
+/**
+ * The caller's address, only when a trusted proxy reports it. The last entry is the
+ * one our proxy appended; anything before it was written by the caller.
+ */
 export async function clientIp(): Promise<string | null> {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? null;
+  if (!env.trustProxy) return null;
+  return (await headers()).get("x-forwarded-for")?.split(",").at(-1)?.trim() || null;
 }

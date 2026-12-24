@@ -2,16 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import { and, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/session";
+import { shareAssets } from "@/lib/storage";
+import type { DocSpec } from "@/lib/doc/types";
 import { logActivity } from "@/lib/activity";
 
 // Every admin mutation re-checks the role server-side and is written to the activity log.
 
+const userIdOf = (form: FormData) => z.uuid().safeParse(form.get("userId")).data ?? null;
+
 export async function grantCreditsAction(form: FormData) {
   const admin = await requireAdmin();
-  const userId = String(form.get("userId"));
+  const userId = userIdOf(form);
+  if (!userId) return;
   const amount = Math.max(-1000, Math.min(1000, Math.trunc(Number(form.get("amount")) || 0)));
   if (!amount) return;
   await db.update(schema.users).set({ bonusCredits: sql`greatest(0, ${schema.users.bonusCredits} + ${amount})` }).where(eq(schema.users.id, userId));
@@ -21,7 +27,8 @@ export async function grantCreditsAction(form: FormData) {
 
 export async function setUserFlagAction(form: FormData) {
   const admin = await requireAdmin();
-  const userId = String(form.get("userId"));
+  const userId = userIdOf(form);
+  if (!userId) return;
   const flag = String(form.get("flag"));
   if (userId === admin.id) return; // don't lock yourself out
   if (flag === "admin" || flag === "user") await db.update(schema.users).set({ role: flag }).where(eq(schema.users.id, userId));
@@ -49,9 +56,11 @@ export async function updateTemplateAction(form: FormData) {
 
 export async function templateFromProjectAction(form: FormData) {
   const admin = await requireAdmin();
+  // Your own products only: a customer's work is never publishable from here.
   const projectId = String(form.get("projectId")).trim();
-  const [p] = /^[0-9a-f-]{36}$/.test(projectId) ? await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)) : [];
+  const [p] = /^[0-9a-f-]{36}$/.test(projectId) ? await db.select().from(schema.projects).where(and(eq(schema.projects.id, projectId), eq(schema.projects.userId, admin.id))) : [];
   if (!p?.spec) redirect("/admin/templates?error=project-not-found");
+  if (p.kind === "document") await shareAssets(p.spec as DocSpec);
   const title = String(form.get("title") || p.title).slice(0, 120);
   const slug = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${Date.now().toString(36)}`;
   await db.insert(schema.templates).values({ slug, title, description: String(form.get("description") ?? ""), categorySlug: p.categorySlug, kind: p.kind, spec: p.spec, premium: form.get("premium") === "on", published: true });

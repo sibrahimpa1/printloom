@@ -1,27 +1,5 @@
 import type { Theme } from "./types";
-
-/** Curated font list: every font is on Google Fonts and has a safe fallback. */
-export const FONTS: { name: string; fallback: string; kind: "serif" | "sans" | "display" | "script" }[] = [
-  { name: "Inter", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "Poppins", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "Montserrat", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "Nunito", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "DM Sans", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "Space Grotesk", fallback: "Arial, sans-serif", kind: "sans" },
-  { name: "Lora", fallback: "Georgia, serif", kind: "serif" },
-  { name: "Merriweather", fallback: "Georgia, serif", kind: "serif" },
-  { name: "Playfair Display", fallback: "Georgia, serif", kind: "display" },
-  { name: "DM Serif Display", fallback: "Georgia, serif", kind: "display" },
-  { name: "Libre Baskerville", fallback: "Georgia, serif", kind: "serif" },
-  { name: "Fraunces", fallback: "Georgia, serif", kind: "display" },
-  { name: "Caveat", fallback: "'Comic Sans MS', cursive", kind: "script" },
-  { name: "Great Vibes", fallback: "'Brush Script MT', cursive", kind: "script" },
-];
-
-export function fontStack(name: string): string {
-  const f = FONTS.find((x) => x.name === name);
-  return `'${name}', ${f?.fallback ?? "Arial, sans-serif"}`;
-}
+export { FONTS, fontStack } from "./fonts";
 
 export interface StylePreset {
   id: string;

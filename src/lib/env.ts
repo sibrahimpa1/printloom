@@ -15,8 +15,22 @@ export const env = {
   get appUrl() {
     return (get("APP_URL") ?? "http://localhost:3200").replace(/\/$/, "");
   },
-  get appSecret() {
-    return get("APP_SECRET") ?? "dev-insecure-secret-change-me-please-0000";
+  /** Encrypts stored Google tokens. Null when a deployed app still has a missing, short or example secret. */
+  get appSecret(): string | null {
+    const s = get("APP_SECRET");
+    if (s && s.length >= 32 && !s.startsWith("change-me")) return s;
+    return env.isLocal ? s ?? "local-only-secret-for-development-0000" : null;
+  },
+  /** True only when the public address is this machine. */
+  get isLocal() {
+    return /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(env.appUrl);
+  },
+  /** Set when a reverse proxy in front of the app appends the client address to X-Forwarded-For. */
+  get trustProxy() {
+    return get("TRUST_PROXY") === "1";
+  },
+  get chromeNoSandbox() {
+    return get("CHROME_NO_SANDBOX") === "1";
   },
   get storageDir() {
     return get("STORAGE_DIR") ?? "./storage";
@@ -54,7 +68,11 @@ export const features = {
   get stripeLive() {
     return !!env.stripeKey;
   },
+  /** Simulated billing gives plans away, so a deployed app has to ask for it by name. */
+  get demoBilling() {
+    return !features.stripeLive && (env.isLocal || get("DEMO_BILLING") === "1");
+  },
   get googleLive() {
-    return !!(env.googleClientId && env.googleClientSecret);
+    return !!(env.googleClientId && env.googleClientSecret && env.appSecret);
   },
 };

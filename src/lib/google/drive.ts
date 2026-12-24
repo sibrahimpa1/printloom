@@ -25,13 +25,17 @@ export function authUrl(state: string): string {
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
+class GoogleGrantError extends Error {}
+
 async function tokenRequest(body: Record<string, string>) {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: env.googleClientId!, client_secret: env.googleClientSecret!, ...body }),
+    signal: AbortSignal.timeout(15_000),
   });
   const json = (await res.json()) as { access_token?: string; refresh_token?: string; id_token?: string; error?: string; error_description?: string };
+  if (json.error === "invalid_grant") throw new GoogleGrantError("The Google connection was revoked or expired.");
   if (!res.ok || !json.access_token) throw new Error(`Google token error: ${json.error_description ?? json.error ?? res.status}`);
   return json;
 }
@@ -58,7 +62,10 @@ export async function googleAccount(userId: string) {
 export async function disconnectGoogle(userId: string) {
   const acc = await googleAccount(userId);
   if (!acc) return;
-  await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(decrypt(acc.refreshTokenEnc))}`, { method: "POST" }).catch(() => {});
+  // In the body, not the URL: URLs end up in logs.
+  try {
+    await fetch("https://oauth2.googleapis.com/revoke", { method: "POST", body: new URLSearchParams({ token: decrypt(acc.refreshTokenEnc) }), signal: AbortSignal.timeout(10_000) });
+  } catch {}
   await db.delete(schema.googleAccounts).where(eq(schema.googleAccounts.userId, userId));
 }
 
@@ -72,8 +79,10 @@ export async function uploadAsGoogleSheet(userId: string, name: string, xlsx: Bu
   try {
     access = (await tokenRequest({ refresh_token: decrypt(acc.refreshTokenEnc), grant_type: "refresh_token" })).access_token!;
   } catch (e) {
+    // Only a refused grant means the connection is gone. A timeout or an outage must not disconnect the customer.
+    if (!(e instanceof GoogleGrantError)) throw e;
     await db.delete(schema.googleAccounts).where(eq(schema.googleAccounts.userId, userId));
-    throw new GoogleNotConnectedError(`Your Google connection expired — please reconnect. (${(e as Error).message})`);
+    throw new GoogleNotConnectedError("Your Google connection expired. Connect it again.");
   }
   const boundary = `printloom${Date.now()}`;
   const meta = JSON.stringify({ name, mimeType: "application/vnd.google-apps.spreadsheet" });
@@ -86,6 +95,7 @@ export async function uploadAsGoogleSheet(userId: string, name: string, xlsx: Bu
     method: "POST",
     headers: { authorization: `Bearer ${access}`, "content-type": `multipart/related; boundary=${boundary}` },
     body,
+    signal: AbortSignal.timeout(60_000),
   });
   const json = (await res.json()) as { id?: string; webViewLink?: string; error?: { message: string } };
   if (!res.ok || !json.id) throw new Error(`Google Drive upload failed: ${json.error?.message ?? res.status}`);

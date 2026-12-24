@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FONTS } from "./fonts";
 
 /**
  * DocSpec — the single source of truth for a document product.
@@ -6,21 +7,29 @@ import { z } from "zod";
  * DOCX exporters all render from it. Keep it plain JSON (stored in Postgres jsonb).
  */
 
+/**
+ * Theme values end up inside a <style> element, in the editor and in the server's
+ * PDF browser, so they are closed sets: hex colours and known fonts, nothing else.
+ */
+export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a #rrggbb colour");
+const fontName = z.string().refine((f) => FONTS.some((x) => x.name === f), "Unknown font");
+const slug = z.string().regex(/^[a-z0-9-]{1,40}$/);
+
 export const paletteSchema = z.object({
-  primary: z.string(),
-  secondary: z.string(),
-  accent: z.string(),
-  background: z.string(),
-  surface: z.string(),
-  text: z.string(),
-  muted: z.string(),
+  primary: hexColor,
+  secondary: hexColor,
+  accent: hexColor,
+  background: hexColor,
+  surface: hexColor,
+  text: hexColor,
+  muted: hexColor,
 });
 
 export const themeSchema = z.object({
-  styleId: z.string(),
+  styleId: slug,
   palette: paletteSchema,
-  headingFont: z.string(),
-  bodyFont: z.string(),
+  headingFont: fontName,
+  bodyFont: fontName,
   baseSize: z.number().min(8).max(18),
   pageSize: z.enum(["letter", "a4"]),
   margins: z.enum(["narrow", "normal", "wide"]),
@@ -28,21 +37,24 @@ export const themeSchema = z.object({
   radius: z.number().min(0).max(24),
 });
 
-const id = z.string();
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const str = z.string().max(20_000);
+const cells = (n: number) => z.array(str).max(n);
 
 export const blockSchema = z.discriminatedUnion("type", [
-  z.object({ id, type: z.literal("heading"), text: z.string(), level: z.number().int().min(1).max(3) }),
-  z.object({ id, type: z.literal("paragraph"), text: z.string(), align: z.enum(["left", "center", "right"]).optional() }),
-  z.object({ id, type: z.literal("list"), items: z.array(z.string()), ordered: z.boolean().optional() }),
-  z.object({ id, type: z.literal("checklist"), items: z.array(z.string()) }),
-  z.object({ id, type: z.literal("quote"), text: z.string(), attribution: z.string().optional() }),
-  z.object({ id, type: z.literal("callout"), title: z.string().optional(), text: z.string(), tone: z.enum(["info", "tip", "warning"]) }),
-  z.object({ id, type: z.literal("table"), columns: z.array(z.string()), rows: z.array(z.array(z.string())) }),
-  z.object({ id, type: z.literal("lines"), count: z.number().int().min(1).max(40), label: z.string().optional() }),
-  z.object({ id, type: z.literal("prompt"), question: z.string(), lines: z.number().int().min(1).max(20) }),
-  z.object({ id, type: z.literal("tracker"), title: z.string().optional(), rows: z.array(z.string()), columns: z.array(z.string()) }),
-  z.object({ id, type: z.literal("calendar"), year: z.number().int(), month: z.number().int().min(1).max(12), weekStart: z.enum(["sun", "mon"]).optional(), note: z.string().optional() }),
-  z.object({ id, type: z.literal("image"), assetId: z.string().optional(), url: z.string().optional(), caption: z.string().optional(), height: z.number().int().min(40).max(900) }),
+  z.object({ id, type: z.literal("heading"), text: str, level: z.number().int().min(1).max(3) }),
+  z.object({ id, type: z.literal("paragraph"), text: str, align: z.enum(["left", "center", "right"]).optional() }),
+  z.object({ id, type: z.literal("list"), items: cells(200), ordered: z.boolean().optional() }),
+  z.object({ id, type: z.literal("checklist"), items: cells(200) }),
+  z.object({ id, type: z.literal("quote"), text: str, attribution: str.optional() }),
+  z.object({ id, type: z.literal("callout"), title: str.optional(), text: str, tone: z.enum(["info", "tip", "warning"]) }),
+  z.object({ id, type: z.literal("table"), columns: cells(20), rows: z.array(cells(20)).max(200) }),
+  z.object({ id, type: z.literal("lines"), count: z.number().int().min(1).max(40), label: str.optional() }),
+  z.object({ id, type: z.literal("prompt"), question: str, lines: z.number().int().min(1).max(20) }),
+  z.object({ id, type: z.literal("tracker"), title: str.optional(), rows: cells(60), columns: cells(40) }),
+  z.object({ id, type: z.literal("calendar"), year: z.number().int().min(1900).max(2200), month: z.number().int().min(1).max(12), weekStart: z.enum(["sun", "mon"]).optional(), note: str.optional() }),
+  // Images are uploaded assets only. There is no URL field: the server renders this spec, and must never fetch an address a user typed.
+  z.object({ id, type: z.literal("image"), assetId: z.uuid().optional(), caption: str.optional(), height: z.number().int().min(40).max(900) }),
   z.object({ id, type: z.literal("divider") }),
   z.object({ id, type: z.literal("spacer"), size: z.number().int().min(4).max(400) }),
 ]);
@@ -50,18 +62,18 @@ export const blockSchema = z.discriminatedUnion("type", [
 export const pageSchema = z.object({
   id,
   layout: z.enum(["cover", "standard", "two-column", "centered"]),
-  blocks: z.array(blockSchema),
+  blocks: z.array(blockSchema).max(200),
 });
 
 export const docSpecSchema = z.object({
   version: z.literal(1),
   kind: z.literal("document"),
-  title: z.string(),
-  subtitle: z.string().optional(),
-  author: z.string().optional(),
-  category: z.string(),
+  title: z.string().max(300),
+  subtitle: str.optional(),
+  author: z.string().max(200).optional(),
+  category: z.string().max(60),
   theme: themeSchema,
-  pages: z.array(pageSchema),
+  pages: z.array(pageSchema).min(1).max(120),
 });
 
 export type Palette = z.infer<typeof paletteSchema>;

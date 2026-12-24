@@ -6,7 +6,8 @@ function deps(): WebhookDeps & { seen: Set<string> } {
   const seen = new Set<string>();
   return {
     seen,
-    markProcessed: vi.fn(async (id: string) => (seen.has(id) ? false : (seen.add(id), true))),
+    claim: vi.fn(async (id: string) => (seen.has(id) ? "done" as const : "claimed" as const)),
+    markProcessed: vi.fn(async (id: string) => void seen.add(id)),
     syncSubscription: vi.fn(async () => "user_1"),
     markCanceled: vi.fn(async () => {}),
     log: vi.fn(async () => {}),

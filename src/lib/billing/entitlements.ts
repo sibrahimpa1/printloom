@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { db, schema } from "../db";
 import type { User } from "../db/schema";
+import { features } from "../env";
 import { entitlementFor, creditsRemaining, type Entitlement } from "./plans";
 
 export interface Account {
@@ -10,9 +11,12 @@ export interface Account {
   creditsTotal: number;
 }
 
+/** Simulated subscriptions stop counting the moment demo billing is off (Stripe connected, or a public deployment). */
+export const countable = <T extends { demo: boolean }>(subs: T[], demoAllowed = features.demoBilling): T[] => subs.filter((s) => !s.demo || demoAllowed);
+
 export async function getAccount(user: Pick<User, "id" | "bonusCredits">): Promise<Account> {
   const subs = await db.select().from(schema.subscriptions).where(eq(schema.subscriptions.userId, user.id)).orderBy(desc(schema.subscriptions.updatedAt));
-  const entitlement = entitlementFor(subs);
+  const entitlement = entitlementFor(countable(subs));
   const creditsUsed = await creditsUsedSince(user.id, entitlement.periodStart);
   return {
     entitlement,
@@ -45,7 +49,7 @@ export async function reserveCredits(user: Pick<User, "id" | "bonusCredits">, cr
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${user.id}))`);
     const subs = await tx.select().from(schema.subscriptions).where(eq(schema.subscriptions.userId, user.id));
-    const ent = entitlementFor(subs);
+    const ent = entitlementFor(countable(subs));
     const used = await creditsUsedSince(user.id, ent.periodStart, tx);
     const left = creditsRemaining(ent, used, user.bonusCredits);
     if (left < credits) throw new OutOfCreditsError(credits, left);
