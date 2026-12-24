@@ -32,7 +32,7 @@ export function MiniChart({ chart, values, palette }: { chart: Chart; values: Ce
         return <path key={i} d={p} fill={`#${palette[i % palette.length]}`} stroke="#fff" strokeWidth={1} />;
       })}
       {chart.type === "doughnut" && <circle cx={cx} cy={cy} r={R * 0.55} fill="#fff" />}
-      {cats.slice(0, 8).map((c, i) => <g key={i}><rect x={150} y={12 + i * 16} width={8} height={8} fill={`#${palette[i % palette.length]}`} /><text x={162} y={20 + i * 16} fontSize={11} fill="#45337a">{c.slice(0, 16)}</text></g>)}
+      {cats.slice(0, 8).map((c, i) => <g key={i}><rect x={150} y={12 + i * 16} width={8} height={8} fill={`#${palette[i % palette.length]}`} /><text x={162} y={20 + i * 16} fontSize={12} fill="#45337a">{c.slice(0, 15)}</text></g>)}
     </>);
   } else if (chart.type === "line") {
     body = series.map((s, si) => <polyline key={si} fill="none" stroke={`#${palette[si]}`} strokeWidth={2} points={s.data.map((d, i) => `${Math.round(pad + (i * (W - 2 * pad)) / Math.max(1, s.data.length - 1))},${Math.round(H - pad - (d / max) * (H - 2 * pad))}`).join(" ")} />);

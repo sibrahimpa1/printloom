@@ -80,6 +80,7 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+          <h1 className="sr-only">{title}</h1>
           <input value={title} onChange={(e) => onTitle(e.target.value)} aria-label="Product title" className="min-w-0 flex-1 basis-40 rounded-sm px-2 py-1 font-display text-xl hover:bg-brand-50" />
           <span className={`whitespace-nowrap text-[13px] ${["error", "refused", "conflict"].includes(status) ? "text-alert" : "text-muted"}`} data-testid="save-status" role="status">{STATUS[status]}</span>
           {caps.demo && <a href="https://github.com/sibrahimpa1/printloom" className="tag md:hidden">Demo data</a>}
