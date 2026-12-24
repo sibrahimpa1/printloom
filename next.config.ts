@@ -16,7 +16,8 @@ const nextConfig: NextConfig = {
     ];
     return [
       { source: "/:path*", headers: base },
-      { source: "/fonts/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      // The preview is a sandboxed frame with no origin of its own, so public fonts must be readable from anywhere.
+      { source: "/fonts/:path*", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }, { key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
   serverExternalPackages: ["exceljs", "puppeteer-core", "pg-boss", "@node-rs/argon2", "docx"],

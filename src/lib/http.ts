@@ -41,3 +41,6 @@ export function sameSecret(a: string, b: string): boolean {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/** A search term as an ILIKE pattern, with the customer's own % and _ taken literally. */
+export const contains = (term: string) => `%${term.slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`;

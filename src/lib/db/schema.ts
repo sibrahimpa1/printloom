@@ -1,5 +1,5 @@
 import {
-  pgTable, text, timestamp, integer, jsonb, boolean, uuid, index, uniqueIndex, numeric,
+  pgTable, text, timestamp, integer, jsonb, boolean, uuid, index, uniqueIndex, numeric, primaryKey,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
@@ -104,6 +104,43 @@ export const templates = pgTable("templates", {
   uses: integer("uses").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("templates_slug_idx").on(t.slug)]);
+
+/** Snapshots of a product: taken automatically while it is edited, or named by the customer. */
+export const projectVersions = pgTable("project_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  number: integer("number").notNull(),
+  /** Null for automatic snapshots. */
+  name: text("name"),
+  spec: jsonb("spec").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("project_versions_idx").on(t.projectId, t.createdAt)]);
+
+/** One personalised run: a product printed once per row of a customer list. */
+export const batches = pgTable("batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["queued", "running", "done", "failed", "canceled"] }).notNull().default("queued"),
+  /** The product as it was when the run started, so later edits don't mix into it. */
+  spec: jsonb("spec").notNull(),
+  output: text("output", { enum: ["zip", "pdf"] }).notNull(),
+  total: integer("total").notNull(),
+  error: text("error"),
+  attempts: integer("attempts").notNull().default(0),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => [index("batches_project_idx").on(t.projectId, t.createdAt), index("batches_user_idx").on(t.userId, t.status)]);
+
+export const batchItems = pgTable("batch_items", {
+  batchId: uuid("batch_id").notNull().references(() => batches.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+  values: jsonb("values").$type<Record<string, string>>().notNull(),
+  fileName: text("file_name").notNull(),
+  status: text("status", { enum: ["waiting", "ok", "shrunk", "problem"] }).notNull().default("waiting"),
+  note: text("note"),
+}, (t) => [primaryKey({ columns: [t.batchId, t.position] })]);
 
 /** One row per AI generation: credits charged, tokens and cost. */
 export const aiUsage = pgTable("ai_usage", {

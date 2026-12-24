@@ -4,6 +4,7 @@ import {
 } from "docx";
 import type { Block, DocSpec, Page } from "../doc/types";
 import { calendarMatrix, weekdayLabels } from "../doc/render-html";
+import { withSamples } from "../doc/text";
 import { readAssetFor } from "../storage";
 
 /**
@@ -29,7 +30,8 @@ function runs(text: string, base: { color?: string; size?: number; font?: string
   return out;
 }
 
-export async function renderDocx(spec: DocSpec, ownerId?: string): Promise<Buffer> {
+export async function renderDocx(source: DocSpec, ownerId?: string): Promise<Buffer> {
+  const spec = withSamples(source);
   const th = spec.theme;
   const pal = th.palette;
   // Word can't draw dark page backgrounds reliably; keep text readable on white.

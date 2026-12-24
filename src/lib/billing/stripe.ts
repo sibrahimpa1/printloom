@@ -29,7 +29,7 @@ export async function ensurePrices(): Promise<Record<string, string>> {
     const missing = LOOKUP_KEYS.filter((k) => k.plan === plan && !map[k.key]);
     if (!missing.length) continue;
     const products = await s.products.search({ query: `metadata['printloom_plan']:'${plan}'` }).catch(() => ({ data: [] as Stripe.Product[] }));
-    const product = products.data[0] ?? (await s.products.create({ name: `Printloom ${PLANS[plan].name}`, description: PLANS[plan].tagline, metadata: { printloom_plan: plan } }));
+    const product = products.data[0] ?? (await s.products.create({ name: `Printloom ${PLANS[plan].name}`, description: `Printloom ${PLANS[plan].name} plan`, metadata: { printloom_plan: plan } }));
     for (const k of missing) {
       const price = await s.prices.create({
         product: product.id,

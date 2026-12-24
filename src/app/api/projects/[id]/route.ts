@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { getUser } from "@/lib/auth/session";
 import { BodyTooLargeError, readBody } from "@/lib/http";
+import { autoSnapshot } from "@/lib/versions";
 import { editorStateSchema, getOwnedProject, validateSpec } from "@/lib/projects";
 
 const MAX_BODY = 3_000_000;
@@ -26,7 +27,7 @@ const patchSchema = z.object({
 /**
  * Autosave. Optimistic concurrency: the client sends the version it edited;
  * if another tab saved in between we return 409 with the latest version
- * instead of silently overwriting it.
+ * and its content instead of silently overwriting it.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser();
@@ -61,14 +62,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
   const nextTitle = title ?? (validSpec as { title?: string } | undefined)?.title ?? p.title;
-  const updated = await db
-    .update(schema.projects)
-    .set({ ...(validSpec !== undefined ? { spec: validSpec } : {}), title: nextTitle.slice(0, 200), editorState: editorState ?? p.editorState, version: version + 1, updatedAt: new Date(), lastOpenedAt: new Date() })
-    .where(and(eq(schema.projects.id, p.id), eq(schema.projects.version, version)))
-    .returning({ version: schema.projects.version });
+  const updated = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(schema.projects)
+      .set({ ...(validSpec !== undefined ? { spec: validSpec } : {}), title: nextTitle.slice(0, 200), editorState: editorState ?? p.editorState, version: version + 1, updatedAt: new Date(), lastOpenedAt: new Date() })
+      .where(and(eq(schema.projects.id, p.id), eq(schema.projects.version, version)))
+      .returning({ version: schema.projects.version });
+    // `p` was read before the update; its version matching means nobody saved in between.
+    if (rows.length && validSpec !== undefined && p.version === version) await autoSnapshot(tx, p);
+    return rows;
+  });
   if (!updated.length) {
-    const [latest] = await db.select({ version: schema.projects.version }).from(schema.projects).where(eq(schema.projects.id, p.id));
-    return NextResponse.json({ error: "conflict", version: latest?.version }, { status: 409 });
+    // The other tab's work goes back with the refusal, so the editor can merge the two.
+    const [latest] = await db.select({ version: schema.projects.version, spec: schema.projects.spec }).from(schema.projects).where(eq(schema.projects.id, p.id));
+    return NextResponse.json({ error: "conflict", version: latest?.version, spec: latest?.spec }, { status: 409 });
   }
   return NextResponse.json({ version: updated[0].version });
 }

@@ -3,12 +3,15 @@ import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { env, features } from "../env";
 import { getCategory } from "../catalog";
 import { getPreset } from "../doc/themes";
-import { newId, type Block, type DocSpec } from "../doc/types";
+import type { DocSpec } from "../doc/types";
 import { getBlueprint, buildSheetSpec } from "../sheet/blueprints";
 import type { SheetSpec } from "../sheet/types";
-import { aiDocSchema, type AiBlock, type AiDoc, type GenerateParams } from "./schemas";
+import { aiDocSchema, type AiDoc, type GenerateParams } from "./schemas";
+import { assembleDoc, sheetTheme } from "./assemble";
 import { demoDocument } from "./demo";
 import { costUsd } from "./pricing";
+
+export { assembleDoc, sheetTheme };
 
 export interface GenerationResult<S> {
   spec: S;
@@ -50,39 +53,6 @@ Rules:
 ${p.instructions ? `Extra instructions from the creator: ${p.instructions}` : ""}`;
 }
 
-/** Turn the model's content into a full DocSpec with ids and theme. */
-export function assembleDoc(ai: AiDoc, p: GenerateParams): DocSpec {
-  const preset = getPreset(p.styleId);
-  const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
-  const toBlock = (b: AiBlock): Block | null => {
-    const id = newId();
-    switch (b.type) {
-      case "heading": return { id, type: "heading", text: b.text, level: clamp(b.level, 1, 3) };
-      case "paragraph": return { id, type: "paragraph", text: b.text };
-      case "list": return { id, type: "list", items: b.items, ordered: b.ordered };
-      case "checklist": return { id, type: "checklist", items: b.items };
-      case "quote": return { id, type: "quote", text: b.text, attribution: b.attribution };
-      case "callout": return { id, type: "callout", title: b.title, text: b.text, tone: b.tone };
-      case "table": return { id, type: "table", columns: b.columns.slice(0, 6), rows: b.rows.slice(0, 16) };
-      case "lines": return { id, type: "lines", count: clamp(b.count, 1, 30), label: b.label };
-      case "prompt": return { id, type: "prompt", question: b.question, lines: clamp(b.lines, 1, 12) };
-      case "tracker": return { id, type: "tracker", title: b.title, rows: b.rows.slice(0, 14), columns: b.columns.slice(0, 31) };
-      case "calendar": return { id, type: "calendar", year: clamp(b.year, 2000, 2100), month: clamp(b.month, 1, 12), weekStart: "mon", note: b.note };
-      case "divider": return { id, type: "divider" };
-      default: return null;
-    }
-  };
-  return {
-    version: 1,
-    kind: "document",
-    title: ai.title,
-    subtitle: ai.subtitle,
-    category: p.category,
-    theme: { ...preset.theme, pageSize: p.pageSize },
-    pages: ai.pages.map((pg) => ({ id: newId("p"), layout: pg.layout, blocks: pg.blocks.map(toBlock).filter((x): x is Block => !!x) })),
-  };
-}
-
 export async function generateDocument(p: GenerateParams): Promise<GenerationResult<DocSpec>> {
   if (!features.aiLive) {
     return { spec: assembleDoc(demoDocument(p), p), model: "demo", demo: true, inputTokens: 0, outputTokens: 0, costUsd: 0 };
@@ -118,13 +88,6 @@ export async function generateDocument(p: GenerateParams): Promise<GenerationRes
 function parseText(content: Anthropic.Beta.BetaContentBlock[]): unknown {
   const text = content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("");
   return JSON.parse(text);
-}
-
-export function sheetTheme(styleId: string): SheetSpec["theme"] {
-  const pal = getPreset(styleId).theme.palette;
-  // Dark presets don't suit a grid; fall back to a light surface.
-  const dark = getPreset(styleId).id === "dark-luxe";
-  return { primary: dark ? "#1F2230" : pal.primary, accent: pal.accent, surface: dark ? "#F5EFE3" : pal.surface, font: "Calibri" };
 }
 
 export async function generateSpreadsheet(p: GenerateParams): Promise<GenerationResult<SheetSpec>> {

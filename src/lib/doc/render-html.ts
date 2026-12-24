@@ -1,4 +1,4 @@
-import type { Block, DocSpec, Page, Theme } from "./types";
+import type { Block, DocSpec, Page, PrintSettings, Theme } from "./types";
 import { fontFaceCss, fontStack } from "./fonts";
 
 /**
@@ -10,8 +10,6 @@ import { fontFaceCss, fontStack } from "./fonts";
 
 export interface RenderOptions {
   mode: "preview" | "print" | "thumb";
-  /** Highlight + make blocks clickable in the editor. */
-  selectedBlockId?: string | null;
   /** Resolve an image block to a URL (asset route in preview, data: URI in print). */
   resolveImage?: (block: Extract<Block, { type: "image" }>) => string | undefined;
   /** Only render these page indexes (thumbnails). */
@@ -41,7 +39,20 @@ export const PAGE_SIZES = {
   a4: { w: 8.27, h: 11.69, css: "210mm 297mm" },
 } as const;
 
-const MARGINS = { narrow: 0.5, normal: 0.75, wide: 1 } as const;
+/** Printers trim a little past the edge, so colour has to run on for 1/8 inch. */
+export const BLEED_IN = 0.125;
+/** Room around the bleed for crop marks. */
+const MARKS_IN = 0.25;
+
+/** Paper size of the PDF, and where the trimmed page sits on it, in inches. */
+export function sheetGeometry(theme: Theme, print?: PrintSettings) {
+  const trim = PAGE_SIZES[theme.pageSize];
+  const bleed = print?.bleed ? BLEED_IN : 0;
+  const offset = bleed && print?.marks ? bleed + MARKS_IN : bleed;
+  return { trim, bleed, offset, w: trim.w + 2 * offset, h: trim.h + 2 * offset };
+}
+
+export const MARGINS = { narrow: 0.5, normal: 0.75, wide: 1 } as const;
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -62,7 +73,7 @@ export function weekdayLabels(weekStart: "sun" | "mon" = "mon"): string[] {
 }
 
 function renderBlock(b: Block, opts: RenderOptions): string {
-  const attrs = `data-block="${esc(b.id)}" class="blk blk-${b.type}${opts.selectedBlockId === b.id ? " is-selected" : ""}"`;
+  const attrs = `data-block="${esc(b.id)}" class="blk blk-${b.type}"`;
   switch (b.type) {
     case "heading":
       return `<h${b.level} ${attrs}>${inline(b.text)}</h${b.level}>`;
@@ -101,9 +112,10 @@ function renderBlock(b: Block, opts: RenderOptions): string {
     }
     case "image": {
       const src = opts.resolveImage?.(b);
+      const width = b.widthPct && b.widthPct < 100 ? `;width:${b.widthPct}%;margin:0 auto` : "";
       const img = src
-        ? `<img src="${esc(src)}" alt="${esc(b.caption)}" style="height:${b.height}px"/>`
-        : `<div class="img-placeholder" style="height:${b.height}px">Image</div>`;
+        ? `<img src="${esc(src)}" alt="${esc(b.caption)}" style="height:${b.height}px${width}"/>`
+        : `<div class="img-placeholder" style="height:${b.height}px${width}">Image</div>`;
       return `<figure ${attrs}>${img}${b.caption ? `<figcaption>${esc(b.caption)}</figcaption>` : ""}</figure>`;
     }
     case "divider":
@@ -117,28 +129,38 @@ function renderPage(p: Page, i: number, total: number, spec: DocSpec, opts: Rend
   const blocks = p.blocks.map((b) => renderBlock(b, opts)).join("\n");
   const content = p.layout === "two-column" ? `<div class="cols">${blocks}</div>` : blocks;
   const footer = p.layout === "cover" || p.layout === "centered" ? "" : `<footer><span>${esc(spec.title)}</span><span>${i + 1}</span></footer>`;
-  return `<section class="page layout-${p.layout}" data-page="${esc(p.id)}" data-index="${i}" data-total="${total}"><div class="orn"></div><div class="content">${content}</div>${footer}</section>`;
+  const fitted = p.fit && p.fit < 1 ? `<div class="fit" style="zoom:${p.fit}">${content}</div>` : content;
+  const page = `<section class="page layout-${p.layout}" data-page="${esc(p.id)}" data-index="${i}" data-total="${total}"><div class="orn"></div><div class="content">${fitted}</div>${footer}</section>`;
+  if (opts.mode !== "print") return page;
+  const marks = spec.print?.bleed && spec.print.marks ? `<div class="marks">${"<i></i>".repeat(8)}</div>` : "";
+  return `<div class="sheet">${page}${marks}</div>`;
 }
 
 /** Second line of defence behind the schema: nothing but a hex colour reaches the stylesheet. */
 const safePalette = (p: Theme["palette"]) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^#[0-9a-fA-F]{6}$/.test(v) ? v : "#000000"])) as Theme["palette"];
 
-export function docCss(input: Theme, mode: RenderOptions["mode"], fontSrc: (file: string) => string = (f) => `/fonts/${f}`): string {
+export function docCss(input: Theme, mode: RenderOptions["mode"], fontSrc: (file: string) => string = (f) => `/fonts/${f}`, printing?: PrintSettings): string {
   const theme = { ...input, palette: safePalette(input.palette) };
   const p = theme.palette;
   const size = PAGE_SIZES[theme.pageSize];
+  const g = sheetGeometry(theme, printing);
   const m = MARGINS[theme.margins];
   const print = mode === "print";
   return `
 ${fontFaceCss([theme.headingFont, theme.bodyFont], fontSrc)}
-@page { size: ${size.css}; margin: 0; }
+@page { size: ${g.offset ? `${g.w}in ${g.h}in` : size.css}; margin: 0; }
+:root { --b: ${g.bleed}in; }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { background: ${print ? p.background : "#e9e7e2"}; font-family: ${fontStack(theme.bodyFont)}; color: ${p.text}; font-size: ${theme.baseSize}pt; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { background: ${print ? "#fff" : "transparent"}; font-family: ${fontStack(theme.bodyFont)}; color: ${p.text}; font-size: ${theme.baseSize}pt; line-height: 1.55; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc { display: flex; flex-direction: column; align-items: center; gap: ${print ? 0 : 28}px; padding: ${print ? 0 : 28}px 0; }
-.page { position: relative; width: ${size.w}in; height: ${size.h}in; background: ${p.background}; overflow: hidden; ${print ? "page-break-after: always; break-after: page;" : "box-shadow: 0 10px 30px rgba(20,20,40,.12), 0 1px 3px rgba(20,20,40,.08);"} }
-.page:last-child { page-break-after: auto; break-after: auto; }
+.page { position: relative; width: ${size.w}in; height: ${size.h}in; background: ${p.background}; ${g.bleed ? `box-shadow: 0 0 0 var(--b) ${p.background}; clip-path: inset(calc(-1 * var(--b)));` : "overflow: hidden;"} }
+.sheet { position: relative; width: ${g.w}in; height: ${g.h}in; padding: ${g.offset}in; overflow: hidden; break-after: page; ${g.bleed ? "" : `background: ${p.background};`} }
+.sheet:last-child { break-after: auto; }
+${marksCss(g)}
 .content { position: absolute; inset: ${m}in ${m}in ${m + 0.35}in ${m}in; display: flex; flex-direction: column; gap: 10pt; overflow: hidden; }
+.content > * { flex-shrink: 0; }
+.fit { display: flex; flex-direction: column; gap: 10pt; }
 .cols { column-count: 2; column-gap: 0.35in; }
 .cols > .blk { break-inside: avoid; margin-bottom: 10pt; }
 footer { position: absolute; left: ${m}in; right: ${m}in; bottom: ${m * 0.55}in; display: flex; justify-content: space-between; font-size: 8pt; color: ${p.muted}; letter-spacing: .08em; text-transform: uppercase; border-top: 1px solid ${p.surface}; padding-top: 6pt; }
@@ -188,6 +210,7 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: ${
 .blk-divider i { width: 6pt; height: 6pt; transform: rotate(45deg); background: ${p.accent}; }
 /* Cover & centered layouts */
 .layout-cover .content, .layout-centered .content { justify-content: center; align-items: center; text-align: center; gap: 14pt; }
+.layout-cover .fit, .layout-centered .fit { align-items: center; gap: 14pt; }
 .layout-cover .content > *, .layout-centered .content > * { max-width: 92%; }
 .layout-cover h1 { font-size: ${theme.baseSize * 3.6}pt; }
 .layout-cover h2, .layout-centered h2 { color: ${p.secondary}; font-weight: 600; }
@@ -198,22 +221,30 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: ${
 /* Ornaments */
 .orn { position: absolute; inset: 0; pointer-events: none; }
 ${ornamentCss(theme)}
-/* Editor affordances */
-${mode === "preview" ? `.blk { cursor: pointer; outline: 2px solid transparent; outline-offset: 3px; border-radius: 4px; transition: outline-color .12s; }
-.blk:hover { outline-color: ${p.accent}66; }
-.blk.is-selected { outline-color: ${p.accent}; }` : ""}
 ${mode === "thumb" ? `body { background: transparent; } .doc { padding: 0; gap: 0; }` : ""}
 `;
+}
+
+/** Eight hairlines that show the printer where to cut. They stay outside the bleed. */
+function marksCss(g: ReturnType<typeof sheetGeometry>): string {
+  if (g.offset === g.bleed) return "";
+  const len = `${MARKS_IN - 0.05}in`, near = `${g.offset}in`;
+  const at = [
+    ["left", "top", "h"], ["left", "top", "v"], ["right", "top", "h"], ["right", "top", "v"],
+    ["left", "bottom", "h"], ["left", "bottom", "v"], ["right", "bottom", "h"], ["right", "bottom", "v"],
+  ];
+  return `.marks i { position: absolute; background: #000; }\n` + at.map(([x, y, dir], i) =>
+    `.marks i:nth-child(${i + 1}) { ${x}: ${dir === "h" ? 0 : near}; ${y}: ${dir === "h" ? near : 0}; width: ${dir === "h" ? len : "0.25pt"}; height: ${dir === "h" ? "0.25pt" : len}; }`).join("\n");
 }
 
 function ornamentCss(theme: Theme): string {
   const p = theme.palette;
   switch (theme.ornament) {
     case "band":
-      return `.orn::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 0.22in; background: ${p.primary}; }
-.orn::after { content: ""; position: absolute; left: 0; width: 1.6in; top: 0.22in; height: 0.07in; background: ${p.accent}; }
-.layout-cover .orn::before { height: 38%; background: linear-gradient(135deg, ${p.primary}, ${p.secondary}); }
-.layout-cover .orn::after { top: 38%; width: 100%; height: 0.1in; }
+      return `.orn::before { content: ""; position: absolute; left: calc(-1 * var(--b)); right: calc(-1 * var(--b)); top: calc(-1 * var(--b)); height: calc(0.22in + var(--b)); background: ${p.primary}; }
+.orn::after { content: ""; position: absolute; left: calc(-1 * var(--b)); width: calc(1.6in + var(--b)); top: 0.22in; height: 0.07in; background: ${p.accent}; }
+.layout-cover .orn::before { height: calc(38% + var(--b)); background: linear-gradient(135deg, ${p.primary}, ${p.secondary}); }
+.layout-cover .orn::after { top: 38%; width: calc(100% + 2 * var(--b)); height: 0.1in; }
 .layout-cover .content { inset: 42% 0.9in 0.9in 0.9in; justify-content: flex-start; }`;
     case "frame":
       return `.orn::before { content: ""; position: absolute; inset: 0.32in; border: 1.5px solid ${p.accent}; }
@@ -223,8 +254,8 @@ function ornamentCss(theme: Theme): string {
 .orn::after { content: ""; position: absolute; width: 1.6in; height: 1.6in; left: -0.6in; bottom: -0.6in; border-radius: 50%; background: ${p.accent}33; }
 .layout-cover .orn::before { width: 5in; height: 5in; right: -1.6in; top: -1.6in; }`;
     case "dots":
-      return `.orn::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 0.45in; background-image: radial-gradient(${p.accent} 1.6px, transparent 1.8px); background-size: 14px 14px; opacity: .55; }
-.layout-cover .orn::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.2in; background: ${p.surface}; border-top-left-radius: 50% 40%; border-top-right-radius: 50% 40%; }`;
+      return `.orn::before { content: ""; position: absolute; left: calc(-1 * var(--b)); right: calc(-1 * var(--b)); top: calc(-1 * var(--b)); height: calc(0.45in + var(--b)); background-image: radial-gradient(${p.accent} 1.6px, transparent 1.8px); background-size: 14px 14px; opacity: .55; }
+.layout-cover .orn::after { content: ""; position: absolute; left: calc(-1 * var(--b)); right: calc(-1 * var(--b)); bottom: calc(-1 * var(--b)); height: calc(1.2in + var(--b)); background: ${p.surface}; border-top-left-radius: 50% 40%; border-top-right-radius: 50% 40%; }`;
     default:
       return "";
   }
@@ -246,5 +277,5 @@ export function renderDocBody(spec: DocSpec, opts: RenderOptions): string {
  */
 export function renderDocHtml(spec: DocSpec, opts: RenderOptions): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(spec.title)}</title>
-<style id="pl-css">${docCss(spec.theme, opts.mode, opts.fontSrc)}</style></head><body><div id="pl-root">${renderDocBody(spec, opts)}</div></body></html>`;
+<style id="pl-css">${docCss(spec.theme, opts.mode, opts.fontSrc, spec.print)}</style></head><body><div id="pl-root">${renderDocBody(spec, opts)}</div></body></html>`;
 }

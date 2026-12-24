@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { env } from "./env";
 import { db, schema } from "./db";
 import { sniffImage } from "./image";
@@ -66,4 +66,13 @@ export async function shareAssets(spec: DocSpec) {
 export async function deleteAsset(id: string) {
   await db.delete(schema.assets).where(eq(schema.assets.id, id));
   await unlink(pathFor(id)).catch(() => {});
+}
+
+/** Pixel sizes of the images a document uses, for the resolution check. */
+export async function imageSizes(spec: DocSpec, userId: string): Promise<Record<string, { width: number | null; height: number | null }>> {
+  const ids = assetIdsOf(spec);
+  if (!ids.length) return {};
+  const a = schema.assets;
+  const rows = await db.select({ id: a.id, width: a.width, height: a.height }).from(a).where(and(inArray(a.id, ids), or(eq(a.userId, userId), eq(a.shared, true))));
+  return Object.fromEntries(rows.map((r) => [r.id, { width: r.width, height: r.height }]));
 }

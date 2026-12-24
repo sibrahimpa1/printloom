@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { PDFDocument } from "pdf-lib";
 import puppeteer, { type Browser, type Page } from "puppeteer-core";
 import { env } from "../env";
 import type { DocSpec } from "../doc/types";
 import { fontFilesFor } from "../doc/fonts";
-import { renderDocHtml, PAGE_SIZES } from "../doc/render-html";
+import { withSamples } from "../doc/text";
+import { renderDocHtml, sheetGeometry, PAGE_SIZES } from "../doc/render-html";
 import { Gate } from "./gate";
 
 const CANDIDATES = [
@@ -83,14 +85,20 @@ export async function printHtml(spec: DocSpec, images: Map<string, string>): Pro
 /** `images` comes from storage.inlineImages, which checks that the owner may read each one. */
 export async function renderPdf(spec: DocSpec, images: Map<string, string> = new Map()): Promise<Buffer> {
   const size = PAGE_SIZES[spec.theme.pageSize];
-  return withDocPage(await printHtml(spec, images), { width: Math.round(size.w * 96), height: Math.round(size.h * 96) }, async (page) =>
-    Buffer.from(await page.pdf({
-      width: `${size.w}in`,
-      height: `${size.h}in`,
-      printBackground: true,
-      preferCSSPageSize: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
-      timeout: 60_000,
-    })),
-  );
+  const filled = withSamples(spec);
+  return withDocPage(await printHtml(filled, images), { width: Math.round(size.w * 96), height: Math.round(size.h * 96) }, (page) => pagePdf(page, filled));
+}
+
+/** Print the open page, and tell the print shop where to cut. */
+export async function pagePdf(page: Page, spec: DocSpec): Promise<Buffer> {
+  const g = sheetGeometry(spec.theme, spec.print);
+  const raw = await page.pdf({ width: `${g.w}in`, height: `${g.h}in`, printBackground: true, preferCSSPageSize: true, margin: { top: 0, right: 0, bottom: 0, left: 0 }, timeout: 60_000 });
+  if (!g.bleed) return Buffer.from(raw);
+  const pdf = await PDFDocument.load(raw);
+  const pt = 72;
+  for (const p of pdf.getPages()) {
+    p.setTrimBox(g.offset * pt, g.offset * pt, g.trim.w * pt, g.trim.h * pt);
+    p.setBleedBox((g.offset - g.bleed) * pt, (g.offset - g.bleed) * pt, (g.trim.w + 2 * g.bleed) * pt, (g.trim.h + 2 * g.bleed) * pt);
+  }
+  return Buffer.from(await pdf.save());
 }

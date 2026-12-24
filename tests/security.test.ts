@@ -1,3 +1,4 @@
+import nextConfig from "../next.config";
 /** Each test here pins a hole that was open before. */
 import { createServer } from "node:http";
 import { NextRequest } from "next/server";
@@ -9,7 +10,7 @@ import { evaluateSpec } from "@/lib/sheet/evaluate";
 import { countable } from "@/lib/billing/entitlements";
 import { closeBrowser, renderPdf, withDocPage } from "@/lib/export/pdf";
 import { BusyError, Gate } from "@/lib/export/gate";
-import { BodyTooLargeError, readBody, safePath } from "@/lib/http";
+import { BodyTooLargeError, contains, readBody, safePath } from "@/lib/http";
 import { sniffImage } from "@/lib/image";
 import { features, env } from "@/lib/env";
 import { proxy } from "@/proxy";
@@ -171,5 +172,17 @@ describe("deployment defaults", () => {
       expect(env.appSecret).toBeNull();
       expect(features.googleLive).toBe(false);
     });
+  });
+});
+
+describe("small things that broke in a real browser", () => {
+  it("lets the sandboxed preview, which has no origin, load the fonts and nothing else", async () => {
+    const rules = await nextConfig.headers!();
+    const open = rules.filter((r) => r.headers.some((h) => h.key === "Access-Control-Allow-Origin"));
+    expect(open.map((r) => r.source)).toEqual(["/fonts/:path*"]);
+  });
+
+  it("searches for a percent sign instead of matching everything", () => {
+    expect(contains("50%_a\\b")).toBe("%50\\%\\_a\\\\b%");
   });
 });

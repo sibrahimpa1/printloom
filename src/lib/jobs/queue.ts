@@ -2,6 +2,7 @@ import { PgBoss } from "pg-boss";
 import { env } from "../env";
 
 export const GENERATE_QUEUE = "generate-product";
+export const BATCH_QUEUE = "personalise-batch";
 export interface GenerateJob {
   projectId: string;
   usageId: string;
@@ -27,6 +28,7 @@ export function boss(opts: { worker?: boolean } = {}): Promise<PgBoss> {
     b.on("error", (e: unknown) => console.error("[pg-boss]", e));
     await b.start();
     await b.createQueue(GENERATE_QUEUE).catch(() => {});
+    await b.createQueue(BATCH_QUEUE).catch(() => {});
     return b;
   })();
   return g.__plBoss;
@@ -35,4 +37,8 @@ export function boss(opts: { worker?: boolean } = {}): Promise<PgBoss> {
 export async function enqueueGeneration(job: GenerateJob, priority = 0): Promise<string | null> {
   const b = await boss();
   return b.send(GENERATE_QUEUE, job, { priority, retryLimit: 0, expireInSeconds: 15 * 60 });
+}
+
+export async function enqueueBatch(batchId: string): Promise<string | null> {
+  return (await boss()).send(BATCH_QUEUE, { batchId }, { retryLimit: 0, expireInSeconds: 60 * 60 });
 }

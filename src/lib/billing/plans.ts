@@ -10,35 +10,32 @@ export type Interval = "month" | "year";
 export interface Plan {
   id: PlanId;
   name: string;
-  tagline: string;
   monthlyCredits: number;
   maxPages: number;
+  /** Most copies in one personalised run. */
+  maxCopies: number;
   exports: boolean;
   googleSheets: boolean;
   premiumTemplates: boolean;
   commercialLicense: boolean;
   priceCents: { month: number; year: number };
-  features: string[];
 }
 
 export const PLANS: Record<PlanId, Plan> = {
   free: {
-    id: "free", name: "Free", tagline: "Try the generator and editor",
-    monthlyCredits: 3, maxPages: 6, exports: false, googleSheets: false, premiumTemplates: false, commercialLicense: false,
+    id: "free", name: "Free",
+    monthlyCredits: 3, maxPages: 6, maxCopies: 0, exports: false, googleSheets: false, premiumTemplates: false, commercialLicense: false,
     priceCents: { month: 0, year: 0 },
-    features: ["3 AI credits / month", "Up to 6 pages per product", "Full editor with autosave", "Free templates", "Preview only — no downloads"],
   },
   creator: {
-    id: "creator", name: "Creator", tagline: "For shops selling printables",
-    monthlyCredits: 60, maxPages: 20, exports: true, googleSheets: true, premiumTemplates: true, commercialLicense: true,
+    id: "creator", name: "Creator",
+    monthlyCredits: 60, maxPages: 20, maxCopies: 100, exports: true, googleSheets: true, premiumTemplates: true, commercialLicense: true,
     priceCents: { month: 1900, year: 19000 },
-    features: ["60 AI credits / month", "Up to 20 pages per product", "PDF, Word & Excel downloads", "Open in Google Sheets", "All premium templates", "Commercial use license"],
   },
   pro: {
-    id: "pro", name: "Pro", tagline: "For studios and high-volume sellers",
-    monthlyCredits: 250, maxPages: 40, exports: true, googleSheets: true, premiumTemplates: true, commercialLicense: true,
+    id: "pro", name: "Pro",
+    monthlyCredits: 250, maxPages: 40, maxCopies: 500, exports: true, googleSheets: true, premiumTemplates: true, commercialLicense: true,
     priceCents: { month: 3900, year: 39000 },
-    features: ["250 AI credits / month", "Up to 40 pages per product", "Everything in Creator", "Priority generation queue", "Early access to new categories"],
   },
 };
 

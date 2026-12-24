@@ -54,7 +54,7 @@ export const blockSchema = z.discriminatedUnion("type", [
   z.object({ id, type: z.literal("tracker"), title: str.optional(), rows: cells(60), columns: cells(40) }),
   z.object({ id, type: z.literal("calendar"), year: z.number().int().min(1900).max(2200), month: z.number().int().min(1).max(12), weekStart: z.enum(["sun", "mon"]).optional(), note: str.optional() }),
   // Images are uploaded assets only. There is no URL field: the server renders this spec, and must never fetch an address a user typed.
-  z.object({ id, type: z.literal("image"), assetId: z.uuid().optional(), caption: str.optional(), height: z.number().int().min(40).max(900) }),
+  z.object({ id, type: z.literal("image"), assetId: z.uuid().optional(), caption: str.optional(), height: z.number().int().min(40).max(900), widthPct: z.number().int().min(20).max(100).optional() }),
   z.object({ id, type: z.literal("divider") }),
   z.object({ id, type: z.literal("spacer"), size: z.number().int().min(4).max(400) }),
 ]);
@@ -62,8 +62,16 @@ export const blockSchema = z.discriminatedUnion("type", [
 export const pageSchema = z.object({
   id,
   layout: z.enum(["cover", "standard", "two-column", "centered"]),
+  /** Shrinks the page's content to make it fit: 0.9 = 90%. */
+  fit: z.number().min(0.6).max(1).optional(),
   blocks: z.array(blockSchema).max(200),
 });
+
+/** `{{first_name}}` in any text is filled from here, or from a row of a customer list. */
+export const variableSchema = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Use letters, numbers and underscores"), sample: z.string().max(300) });
+
+/** Where the file will be printed. It decides bleed, minimum resolution and which checks matter. */
+export const printSchema = z.object({ target: z.enum(["home", "shop", "screen"]), bleed: z.boolean(), marks: z.boolean() });
 
 export const docSpecSchema = z.object({
   version: z.literal(1),
@@ -73,9 +81,14 @@ export const docSpecSchema = z.object({
   author: z.string().max(200).optional(),
   category: z.string().max(60),
   theme: themeSchema,
+  print: printSchema.optional(),
+  variables: z.array(variableSchema).max(40).refine((v) => new Set(v.map((x) => x.name)).size === v.length, "Variable names must be unique").optional(),
   pages: z.array(pageSchema).min(1).max(120),
 });
 
+export type Variable = z.infer<typeof variableSchema>;
+export type PrintSettings = z.infer<typeof printSchema>;
+export const DEFAULT_PRINT: PrintSettings = { target: "home", bleed: false, marks: false };
 export type Palette = z.infer<typeof paletteSchema>;
 export type Theme = z.infer<typeof themeSchema>;
 export type Block = z.infer<typeof blockSchema>;
