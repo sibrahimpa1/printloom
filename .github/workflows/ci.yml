@@ -5,9 +5,17 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
@@ -20,6 +28,10 @@ jobs:
           --health-cmd "pg_isready -U printloom" --health-interval 3s --health-retries 20
     env:
       DATABASE_URL: postgres://printloom:printloom@localhost:5446/printloom
+      APP_URL: http://localhost:3200
+      CHROME_PATH: /usr/bin/google-chrome
+      CHROME_NO_SANDBOX: "1"
+      REQUIRE_SERVICES: "1" # a missing database or browser fails the run instead of skipping tests
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +39,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm run lint
       - run: node scripts/migrate.mjs
@@ -37,6 +50,7 @@ jobs:
     # Independent check: LibreOffice recalculates every generated workbook
     # and must agree with Printloom's formula engine cell by cell.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,6 +63,7 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t printloom .

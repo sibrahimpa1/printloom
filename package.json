@@ -24,10 +24,10 @@
     "@node-rs/argon2": "^2.2.2",
     "clsx": "^2.1.1",
     "docx": "^9.15.2",
+    "dotenv": "^18.0.9",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
     "fast-formula-parser": "^1.0.19",
-    "hyperformula": "^3.5.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.69.0",
     "next": "16.4.5",
@@ -37,14 +37,13 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "stripe": "^23.1.0",
-    "zod": "^4.6.7",
     "tsx": "^4.23.15",
-    "dotenv": "^18.0.9"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/jszip": "^3.4.0",
-    "@types/node": "^20",
+    "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "concurrently": "^10.0.6",
@@ -54,10 +53,16 @@
     "playwright-core": "^1.64.1",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "type": "module",
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1",
+      "unzipper": "0.12.5"
+    }
   }
 }

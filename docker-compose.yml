@@ -37,13 +37,16 @@ services:
     environment:
       DATABASE_URL: postgres://printloom:printloom@db:5432/printloom
       STORAGE_DIR: /data
+      APP_URL: ${APP_URL:-http://localhost:3200}
     volumes:
       - storage:/data
     depends_on:
       db:
         condition: service_healthy
       web: # web applies the migrations
-        condition: service_started
+        condition: service_healthy
+    healthcheck: # no web server in this container
+      disable: true
     command: ["npx", "tsx", "src/worker.ts"]
 
 volumes:
