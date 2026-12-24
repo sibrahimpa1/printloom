@@ -13,14 +13,14 @@ const ITEMS = [
 ];
 const ADMIN = { href: "/admin", label: "Admin", icon: Shield };
 
-export function Palette({ admin, account = true }: { admin: boolean; account?: boolean }) {
+export function MainNav({ admin, account = true }: { admin: boolean; account?: boolean }) {
   const path = usePathname();
   const here = (href: string) => (href === "/app" ? path === "/app" || path.startsWith("/app/projects") : path.startsWith(href));
   const items = account ? ITEMS : ITEMS.slice(0, 3);
   return (
-    <nav aria-label="Main" className="on-ink palette md:w-[84px] md:flex-col">
+    <nav aria-label="Main" className="nav">
       {(admin ? [...items, ADMIN] : items).map((n) => (
-        <Link key={n.href} href={n.href} aria-current={here(n.href) ? "page" : undefined} className="flex-1 !px-0.5 md:flex-none"><n.icon size={18} aria-hidden />{n.label}</Link>
+        <Link key={n.href} href={n.href} aria-current={here(n.href) ? "page" : undefined}><n.icon size={18} aria-hidden />{n.label}</Link>
       ))}
     </nav>
   );

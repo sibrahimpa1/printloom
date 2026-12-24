@@ -11,8 +11,8 @@ export function AdminNav() {
   const nav = useRef<HTMLElement>(null);
   useEffect(() => nav.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" }), [path]);
   return (
-    <nav ref={nav} aria-label="Admin" className="-mx-1 mb-6 overflow-x-auto p-1">
-      <div className="seg">{PAGES.map(([href, label]) => <Link key={href} href={href} aria-current={(href === "/admin" ? path === href : path.startsWith(href)) ? "page" : undefined}>{label}</Link>)}</div>
+    <nav ref={nav} aria-label="Admin" className="-mx-1 mb-5 overflow-x-auto p-1 [scrollbar-width:none]">
+      <div className="seg !max-w-none">{PAGES.map(([href, label]) => <Link key={href} href={href} aria-current={(href === "/admin" ? path === href : path.startsWith(href)) ? "page" : undefined}>{label}</Link>)}</div>
     </nav>
   );
 }

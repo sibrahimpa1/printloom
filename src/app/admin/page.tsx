@@ -2,7 +2,9 @@ import Link from "next/link";
 import { desc, gte, sql, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { activityLabel } from "@/lib/activity-labels";
-import { BarSeries, Figures, PageTitle, Section, usd } from "@/components/admin-ui";
+import { Activity, ChartColumn, Plug } from "lucide-react";
+import { BarSeries, Figures, usd } from "@/components/admin-ui";
+import { PageHead, Panel } from "@/components/card";
 import { features } from "@/lib/env";
 import { dateTime, daysAgo } from "@/lib/time";
 
@@ -24,19 +26,19 @@ export default async function AdminOverview() {
   const services = [["AI", features.aiLive ? "Claude" : "Sample content"], ["Billing", features.stripeLive ? "Stripe" : features.demoBilling ? "Simulated" : "Off"], ["Google Sheets", features.googleLive ? "On" : "Off"]];
   return (
     <>
-      <PageTitle title="Overview" />
+      <PageHead title="Overview" />
       <Figures items={[
         { label: "Monthly revenue", value: usd(mrr), hint: `${on("creator")} Creator, ${on("pro")} Pro` },
         { label: "Customers", value: users.n, hint: `${newUsers.n} new in 30 days` },
         { label: "Products made, 30 days", value: gen.n, hint: `${gen.failed} failed` },
         { label: "AI cost, 30 days", value: usd(gen.cost), hint: `${exp.n} downloads` },
       ]} />
-      <Section title="Products made per day"><BarSeries title="Products made per day" data={[...daily].map((d) => ({ label: d.day, value: d.n }))} /></Section>
-      <div className="grid gap-x-12 lg:grid-cols-[1fr_260px]">
-        <Section title="Activity" link={<Link href="/admin/activity" className="link">All</Link>}>
-          <table className="table-clean"><tbody>{recent.map(({ a, email }) => <tr key={a.id}><td className="whitespace-nowrap text-muted">{dateTime(a.createdAt)}</td><td>{activityLabel(a.action)}</td><td>{email}</td></tr>)}</tbody></table>
-        </Section>
-        <Section title="Services"><table className="table-clean"><tbody>{services.map(([name, state]) => <tr key={name}><td>{name}</td><td className="text-right">{state}</td></tr>)}</tbody></table></Section>
+      <Panel icon={ChartColumn} title="Products made per day" className="my-5"><BarSeries title="Products made per day" data={[...daily].map((d) => ({ label: d.day, value: d.n }))} /></Panel>
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_320px]">
+        <Panel icon={Activity} title="Activity" end={<Link href="/admin/activity" className="btn btn-outline btn-sm">All</Link>}>
+          <table className="data"><tbody>{recent.map(({ a, email }) => <tr key={a.id}><td className="whitespace-nowrap text-muted">{dateTime(a.createdAt)}</td><td>{activityLabel(a.action)}</td><td>{email}</td></tr>)}</tbody></table>
+        </Panel>
+        <Panel icon={Plug} title="Services"><table className="data"><tbody>{services.map(([name, state]) => <tr key={name}><td>{name}</td><td className="text-right"><span className={`badge ${state === "Off" ? "" : "badge-brand"}`}>{state}</span></td></tr>)}</tbody></table></Panel>
       </div>
     </>
   );

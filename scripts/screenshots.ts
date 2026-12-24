@@ -20,7 +20,7 @@ const shot = async (name: string, wait = 900) => {
 };
 const open = async (title: string, mode?: string) => {
   await page.goto(`${BASE}/app`);
-  await page.getByRole("link", { name: title }).click();
+  await page.locator("li.product").getByRole("link", { name: title }).click();
   const button = page.getByRole("navigation", { name: "Editor" }).getByRole("button", { name: mode ?? "Edit" });
   await button.click({ timeout: 30_000 });
 };

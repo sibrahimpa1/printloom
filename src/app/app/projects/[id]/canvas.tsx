@@ -10,6 +10,7 @@ import { paint } from "./layout-frame";
 
 const PX = 96;
 const GAP = 28; // matches .doc in the renderer
+const MARK = { error: "#be123c", warning: "#d97706" };
 
 export interface CanvasHandle { reveal: (id: string, smooth?: boolean) => void }
 interface Placed extends PageBox { x: number; y: number }
@@ -108,17 +109,17 @@ export function Canvas({ ref, spec, raw, zoom, selected, marks, guides, onPick, 
     });
   };
 
-  const box = (p: Placed, b: { left: number; top: number; right: number; bottom: number }, pad = 3) => ({ left: p.x + b.left * PX - pad, top: p.y + b.top * PX - pad, width: (b.right - b.left) * PX + pad * 2, height: (b.bottom - b.top) * PX + pad * 2 });
+  const box = (p: Placed, b: { left: number; top: number; right: number; bottom: number }, pad = 3) => ({ left: p.x + b.left * PX - pad, top: p.y + b.top * PX - pad, width: (b.right - b.left) * PX + pad * 2, height: (Math.min(b.bottom, pageH / PX) - b.top) * PX + pad * 2 }); // what runs off the page is not drawn
   const line = 1.5 / scale;
   const m = MARGINS[spec.theme.margins] * PX;
   const editing = edit ? blocks.get(edit.id) : null;
 
   return (
-    <div ref={scroller} className="dots h-full overflow-auto" data-testid="canvas">
+    <div ref={scroller} className="stage h-full overflow-auto" data-testid="canvas">
       <style>{fontFaceCss([spec.theme.headingFont, spec.theme.bodyFont], fontUrl)}</style>
       <div className="mx-auto" style={{ width: natural * scale, height: height * scale }}>
         <div className="relative origin-top-left" style={{ width: natural, height, transform: `scale(${scale})` }}>
-          {layout.map((p) => <div key={p.id} className="absolute bg-white" style={{ left: p.x, top: p.y, width: pageW, height: pageH, outline: `${line}px solid var(--color-brand)`, boxShadow: `7px 7px 0 var(--color-brand-100)` }} />)}
+          {layout.map((p) => <div key={p.id} className="absolute bg-white" style={{ left: p.x, top: p.y, width: pageW, height: pageH, borderRadius: 3, boxShadow: "0 0 0 1px rgb(60 25 110 / .08), 0 6px 14px rgb(60 25 110 / .08), 0 40px 60px -34px rgb(60 25 110 / .5)" }} />)}
           <iframe ref={frame} title="Preview" srcDoc={html} onLoad={draw} tabIndex={-1} scrolling="no" sandbox="allow-same-origin" className="absolute inset-0 h-full w-full border-0" />
           <div
             className="absolute inset-0"
@@ -132,15 +133,15 @@ export function Canvas({ ref, spec, raw, zoom, selected, marks, guides, onPick, 
             {layout.map((p, i) => (
               <div key={p.id}>
                 {guides && (<>
-                  {spec.print?.bleed && <div className="absolute" style={{ left: p.x - BLEED_IN * PX, top: p.y - BLEED_IN * PX, width: pageW + 2 * BLEED_IN * PX, height: pageH + 2 * BLEED_IN * PX, outline: `${line}px dashed #d1335b` }} />}
+                  {spec.print?.bleed && <div className="absolute" style={{ left: p.x - BLEED_IN * PX, top: p.y - BLEED_IN * PX, width: pageW + 2 * BLEED_IN * PX, height: pageH + 2 * BLEED_IN * PX, outline: `${line}px dashed var(--color-pink)` }} />}
                   <div className="absolute" style={{ left: p.x + m, top: p.y + m, width: pageW - 2 * m, height: pageH - 2 * m - 0.35 * PX, outline: `${line}px dashed var(--color-brand)` }} />
                 </>)}
-                {marks[p.id] && <div className="absolute" style={{ left: p.x, top: p.y + pageH - 10, width: pageW, height: 10, background: `repeating-linear-gradient(135deg, ${marks[p.id] === "error" ? "#b3261e" : "#c77700"} 0 6px, #fff 6px 12px)` }} />}
+                {marks[p.id] && <div className="absolute" style={{ left: p.x, top: p.y + pageH - 90, width: pageW, height: 90, borderBottom: `${4 / scale}px solid ${MARK[marks[p.id]]}`, background: `linear-gradient(to top, color-mix(in srgb, ${MARK[marks[p.id]]} 34%, transparent), transparent)` }} />}
                 {p.blocks.map((b) => {
                   const mark = marks[b.id];
-                  if (b.id !== selected && b.id !== hover && !mark) return null;
-                  const color = mark === "error" ? "#b3261e" : mark ? "#c77700" : "var(--color-brand)";
-                  return <div key={b.id} className="absolute" data-mark={mark} style={{ ...box(p, b), outline: `${(b.id === selected ? 2.5 : 1.5) / scale}px ${b.id === selected || mark ? "solid" : "dashed"} ${color}` }} />;
+                  if ((b.id !== selected && b.id !== hover && !mark) || b.top * PX >= pageH) return null;
+                  const color = mark ? MARK[mark] : "var(--color-brand)";
+                  return <div key={b.id} className="absolute" data-mark={mark} style={{ ...box(p, b), borderRadius: 5 / scale, outline: `${(b.id === selected ? 2.5 : 1.5) / scale}px ${b.id === selected || mark ? "solid" : "dashed"} ${color}` }} />;
                 })}
                 <span className="sr-only">Page {i + 1}</span>
               </div>

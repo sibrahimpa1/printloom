@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { type Block, type BlockType, BLOCK_LABELS } from "@/lib/doc/types";
 import type { ImageSizes } from "@/lib/doc/preflight";
 import { Choice, Field, Problem, Range, Text } from "./ui";
@@ -29,7 +30,7 @@ export function BlockFields({ block, update, onImage, variables }: { block: Bloc
       <Fields block={block} update={update} onImage={onImage} />
       {hasText && variables.length > 0 && (
         <div role="group" aria-label="Insert variable" className="flex flex-wrap gap-1.5">
-          {variables.map((v) => <button key={v} type="button" className="tag !leading-6" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v)}>{`{{${v}}}`}</button>)}
+          {variables.map((v) => <button key={v} type="button" className="badge badge-brand hover:!bg-brand-100" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(v)}>{`{{${v}}}`}</button>)}
         </div>
       )}
     </div>
@@ -68,9 +69,9 @@ function Fields({ block, update, onImage }: { block: Block; update: (p: Partial<
       const setCell = (r: number, c: number, v: string) => update({ rows: block.rows.map((row, ri) => (ri === r ? block.columns.map((_, ci) => (ci === c ? v : row[ci] ?? "")) : row)) });
       const cell = "w-24 px-1.5 py-1 text-[13px] focus-visible:-outline-offset-2";
       return (<>
-        <div className="overflow-x-auto border border-line">
+        <div className="overflow-x-auto rounded-xl border border-line-2">
           <table>
-            <thead><tr>{block.columns.map((c, i) => <th key={i} className="bg-brand-50 p-0"><input type="text" aria-label={`Heading ${i + 1}`} className={`${cell} font-semibold`} value={c} onChange={(e) => update({ columns: block.columns.map((x, j) => (j === i ? e.target.value : x)) })} /></th>)}</tr></thead>
+            <thead><tr>{block.columns.map((c, i) => <th key={i} className="bg-well p-0"><input type="text" aria-label={`Heading ${i + 1}`} className={`${cell} font-medium`} value={c} onChange={(e) => update({ columns: block.columns.map((x, j) => (j === i ? e.target.value : x)) })} /></th>)}</tr></thead>
             <tbody>{block.rows.map((r, ri) => <tr key={ri}>{block.columns.map((_, ci) => <td key={ci} className="border-t border-line p-0"><input type="text" aria-label={`Row ${ri + 1}, column ${ci + 1}`} className={cell} value={r[ci] ?? ""} onChange={(e) => setCell(ri, ci, e.target.value)} /></td>)}</tr>)}</tbody>
           </table>
         </div>
@@ -116,13 +117,13 @@ function Fields({ block, update, onImage }: { block: Block; update: (p: Partial<
 }
 
 export function Check({ label, checked, onCheck, disabled }: { label: string; checked: boolean; onCheck: (v: boolean) => void; disabled?: boolean }) {
-  return <label className={`flex min-h-6 items-center gap-2 ${disabled ? "text-muted" : ""}`}><input type="checkbox" className="size-4 accent-brand" checked={checked} disabled={disabled} onChange={(e) => onCheck(e.target.checked)} />{label}</label>;
+  return <label className={`flex min-h-6 items-center gap-2 ${disabled ? "text-muted" : ""}`}><input type="checkbox" className="tick" checked={checked} disabled={disabled} onChange={(e) => onCheck(e.target.checked)} />{label}</label>;
 }
 
 function Stepper({ label, value, min, max, onStep }: { label: string; value: number; min: number; max: number; onStep: (d: 1 | -1) => void }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="flex-1 text-[13px] font-semibold text-ink-2">{label}</span>
+      <span className="flex-1 text-[13px] font-medium text-ink-2">{label}</span>
       <button type="button" className="btn btn-outline btn-icon" disabled={value <= min} onClick={() => onStep(-1)} aria-label={`Fewer ${label.toLowerCase()}`}>−</button>
       <span className="w-8 text-center tabular-nums">{value}</span>
       <button type="button" className="btn btn-outline btn-icon" disabled={value >= max} onClick={() => onStep(1)} aria-label={`More ${label.toLowerCase()}`}>+</button>
@@ -135,7 +136,7 @@ function Upload({ has, onDone }: { has: boolean; onDone: OnImage }) {
   const [err, setErr] = useState<string | null>(null);
   return (<>
     <Field label={has ? "Replace image" : "Image, up to 5 MB"}>{(id) => (
-      <input id={id} type="file" accept="image/*" disabled={busy} className="block w-full text-[13px] file:mr-3 file:rounded file:border-0 file:bg-brand file:px-3 file:py-1.5 file:font-semibold file:text-white" onChange={async (e) => {
+      <input id={id} type="file" accept="image/*" disabled={busy} className="file" onChange={async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setBusy(true);
@@ -161,10 +162,10 @@ function Upload({ has, onDone }: { has: boolean; onDone: OnImage }) {
 export function InsertMenu({ onAdd }: { onAdd: (t: BlockType) => void }) {
   return (
     <details onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.open = false; }}>
-      <summary className="btn btn-outline w-full list-none">Add block</summary>
-      <div className="mt-2 grid grid-cols-2 border border-line">
+      <summary className="btn btn-outline w-full list-none"><Plus size={17} aria-hidden />Add block</summary>
+      <div className="menu mt-2 grid grid-cols-2">
         {(Object.keys(BLOCK_LABELS) as BlockType[]).map((t) => (
-          <button key={t} type="button" className="px-2 py-1.5 text-left text-[13px] hover:bg-brand-50 focus-visible:-outline-offset-2" onClick={(e) => { onAdd(t); e.currentTarget.closest("details")!.open = false; }}>{BLOCK_LABELS[t]}</button>
+          <button key={t} type="button" onClick={(e) => { onAdd(t); e.currentTarget.closest("details")!.open = false; }}>{BLOCK_LABELS[t]}</button>
         ))}
       </div>
     </details>

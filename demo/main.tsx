@@ -18,7 +18,7 @@ function Tools() {
     await reset();
     location.reload();
   };
-  return <><DemoTag /><button type="button" className="hover:underline" onClick={startOver}>Reset demo</button></>;
+  return <><DemoTag /><button type="button" className="btn btn-ghost btn-sm" onClick={startOver}>Reset demo</button></>;
 }
 
 function Screen() {
@@ -27,14 +27,14 @@ function Screen() {
   const known = editing || ["/app", "/app/new", "/app/templates"].includes(path);
   useEffect(() => { if (path === "/") replace(`/app/projects/${FIRST}`); }, [path]);
   if (path === "/") return null;
-  if (editing) return <Editor key={editing} id={editing} />;
+  if (editing) return <Editor key={editing} id={editing} mode={searchParams.get("mode") ?? undefined} />;
   const query = Object.fromEntries(searchParams);
   return (
     <Shell account={false} tools={<Tools />}>
       {path === "/app" && <Products query={query} version={version} />}
       {path === "/app/templates" && <Templates kind={query.kind} />}
       {path === "/app/new" && <New category={query.category} />}
-      {!known && <><h1 className="title mb-4">Page not found</h1><a className="link" href="#/app">Products</a></>}
+      {!known && <div className="card mx-auto mt-10 grid max-w-md justify-items-center gap-5 !py-14 text-center"><h1 className="title">Page not found</h1><a className="btn btn-primary" href="#/app">Products</a></div>}
     </Shell>
   );
 }
@@ -44,7 +44,7 @@ class Guard extends Component<{ children: React.ReactNode }> {
   static getDerivedStateFromError = () => ({ failed: true });
   render() {
     if (!this.state.failed) return this.props.children;
-    return <div className="page-pad space-y-4"><h1 className="title">Something went wrong</h1><button type="button" className="btn btn-primary" onClick={() => location.reload()}>Try again</button></div>;
+    return <div className="card mx-auto mt-16 grid max-w-md justify-items-center gap-5 !py-14 text-center"><h1 className="title">Something went wrong</h1><button type="button" className="btn btn-primary" onClick={() => location.reload()}>Try again</button></div>;
   }
 }
 

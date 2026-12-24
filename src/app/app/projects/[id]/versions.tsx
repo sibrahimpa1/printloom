@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Copy, RotateCcw } from "lucide-react";
 import { Problem, Text } from "./ui";
 
 interface Version { id: string; name: string | null; number: number; createdAt: string }
@@ -57,17 +58,17 @@ export function VersionsPanel({ v, onRestore }: { v: ReturnType<typeof useVersio
       {v.error && <Problem>{v.error}</Problem>}
       {v.picked && (
         <div className="flex gap-2">
-          <button type="button" className="btn btn-primary btn-sm" onClick={onRestore}>Restore</button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={v.copy}>Open as copy</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onRestore}><RotateCcw size={15} aria-hidden />Restore</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={v.copy}><Copy size={15} aria-hidden />Open as copy</button>
         </div>
       )}
       {!v.list ? !v.error && <p className="text-muted" role="status">Loading</p> : v.list.length ? (
-        <ul className="-mx-2">
+        <ul className="space-y-2">
           {v.list.map((x) => (
             <li key={x.id}>
-              <button type="button" aria-pressed={v.picked?.version.id === x.id} onClick={() => v.pick(x)} className="flex w-full items-baseline justify-between gap-3 rounded-sm px-2 py-1.5 text-left hover:bg-brand-50 aria-pressed:bg-brand aria-pressed:text-white">
+              <button type="button" aria-pressed={v.picked?.version.id === x.id} onClick={() => v.pick(x)} className="well flex min-h-11 w-full items-center justify-between gap-3 !px-3.5 !py-2 text-left transition-colors hover:border-[#cdb6f7] aria-pressed:border-brand aria-pressed:bg-brand-50 aria-pressed:text-brand-600">
                 <span className={`truncate ${x.name ? "font-semibold" : ""}`}>{versionTitle(x)}</span>
-                {x.name && <span className="shrink-0 text-[13px] tabular-nums">{when(x.createdAt)}</span>}
+                {x.name && <span className="shrink-0 text-[12px] tabular-nums text-muted">{when(x.createdAt)}</span>}
               </button>
             </li>
           ))}

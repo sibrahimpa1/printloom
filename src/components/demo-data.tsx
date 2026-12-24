@@ -8,4 +8,4 @@ export function DemoData() {
   return <DemoTag />;
 }
 
-export const DemoTag = () => <a href={REPO} className="tag hover:underline">Demo data</a>;
+export const DemoTag = () => <a href={REPO} className="badge badge-brand hover:underline">Demo data</a>;

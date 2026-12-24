@@ -13,7 +13,7 @@ const SheetEditor = lazy(() => import("../../src/app/app/projects/[id]/sheet-edi
 
 const CAPS: Capabilities = { demo: true, canExport: true, maxCopies: MAX_ROWS, canGoogle: false, googleConfigured: false, googleConnected: false, print };
 
-export default function Editor({ id }: { id: string }) {
+export default function Editor({ id, mode }: { id: string; mode?: string }) {
   const [open, setOpen] = useState<{ project: Project | null; images: Asset[] } | null>(null);
   useEffect(() => {
     let live = true;
@@ -27,10 +27,10 @@ export default function Editor({ id }: { id: string }) {
   useEffect(() => { document.title = title ?? "Printloom"; }, [title]);
   if (!open) return null;
   const { project: p, images } = open;
-  if (!p) return <div className="page-pad space-y-4"><h1 className="title">This product isn&apos;t in this browser</h1><a className="btn btn-primary" href="#/app">Products</a></div>;
-  const shared = { projectId: p.id, version: p.version, editorState: p.editorState as never, caps: CAPS };
+  if (!p) return <div className="card mx-auto mt-16 grid max-w-md justify-items-center gap-5 !py-14 text-center"><h1 className="title">This product isn&apos;t in this browser</h1><a className="btn btn-primary" href="#/app">Products</a></div>;
+  const shared = { projectId: p.id, version: p.version, editorState: { ...p.editorState, ...(mode && { mode }) } as never, caps: CAPS };
   return (
-    <div className="fixed inset-0 z-40 bg-white">
+    <div className="fixed inset-0 z-40 bg-canvas">
       {p.kind === "document"
         ? <DocEditor {...shared} initial={p.spec as DocSpec} images={Object.fromEntries(images.map((a) => [a.id, a]))} />
         : <SheetEditor {...shared} initial={p.spec as SheetSpec} />}

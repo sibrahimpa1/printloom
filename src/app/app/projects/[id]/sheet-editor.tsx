@@ -146,7 +146,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
       <h2 className="subtitle border-t border-line pt-4">Workbook</h2>
       <Choice label="Currency" value={spec.currency} options={Object.keys(SYMBOL).map((c) => [c, c])} onChoose={(currency) => setSpec((s) => ({ ...s, currency }))} />
       <div className="flex flex-wrap gap-x-4 gap-y-2">
-        {([["primary", "Headings"], ["accent", "Accent"], ["surface", "Tint"]] as const).map(([k, label]) => <label key={k} className="flex items-center gap-1.5 text-[13px]"><input type="color" value={spec.theme[k]} onChange={(e) => setSpec((s) => ({ ...s, theme: { ...s.theme, [k]: e.target.value } }))} className="h-7 w-8 cursor-pointer border border-line bg-white p-0.5" />{label}</label>)}
+        {([["primary", "Headings"], ["accent", "Accent"], ["surface", "Tint"]] as const).map(([k, label]) => <label key={k} className="flex items-center gap-1.5 text-[13px]"><input type="color" value={spec.theme[k]} onChange={(e) => setSpec((s) => ({ ...s, theme: { ...s.theme, [k]: e.target.value } }))} className="swatch" />{label}</label>)}
       </div>
     </div>
   ) : mode === "charts" ? (
@@ -158,7 +158,8 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
   );
 
   const tools = (
-    <div className="flex shrink-0 items-center gap-2 px-3 pb-2">
+    <div className="flex shrink-0 items-center gap-2 border-b border-line p-3">
+      <span className="badge badge-brand min-w-12 justify-center tabular-nums" aria-hidden>{addr(sel.col, sel.row)}</span>
       <input
         id="pl-cell-input"
         aria-label={`Content of ${addr(sel.col, sel.row)}`}
@@ -184,16 +185,16 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
   return (
     <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["xlsx"]} caps={caps} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} tools={tools} panel={panel}>
       {mode === "versions" && versions.picked && diff ? (
-        <div className="h-full overflow-y-auto p-5" data-testid="compare">
+        <div className="stage h-full overflow-y-auto p-4 md:p-6" data-testid="compare">
           {diff.count ? (<>
-            {diff.notes.map((n) => <p key={n}>{n}</p>)}
+            {diff.notes.length > 0 && <div className="card mb-4">{diff.notes.map((n) => <p key={n}>{n}</p>)}</div>}
             {diff.cells.length > 0 && (
-              <table className="table-clean">
+              <div className="card overflow-x-auto !p-0"><table className="data">
                 <thead><tr><th>Cell</th><th>{versionTitle(versions.picked.version)}</th><th>Now</th></tr></thead>
                 <tbody>{diff.cells.slice(0, 200).map((c) => <tr key={c.sheet + c.address}><td className="whitespace-nowrap">{c.sheet} {c.address}</td><td className="break-all text-muted">{c.before}</td><td className="break-all">{c.after}</td></tr>)}</tbody>
-              </table>
+              </table></div>
             )}
-          </>) : <p className="font-display text-xl">Same as now</p>}
+          </>) : <p className="card subtitle mx-auto max-w-sm text-center">Same as now</p>}
         </div>
       ) : (
       <div className="flex h-full flex-col">
@@ -201,14 +202,14 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
           <table className="border-separate border-spacing-0 text-[13px]">
             <thead className="sticky top-0 z-10">
               <tr>
-                <th className="sticky left-0 z-20 w-10 border-b border-r border-line bg-brand-50" />
-                {sheet.colWidths.map((w, c) => <th key={c} className={`border-b border-r border-line bg-brand-50 px-1 py-1 text-xs font-semibold ${c === sel.col ? "!bg-brand text-white" : "text-muted"}`} style={{ minWidth: Math.max(36, w * 7.2), maxWidth: Math.max(36, w * 7.2) }}>{colName(c)}</th>)}
+                <th className="sticky left-0 z-20 w-10 border-b border-r border-line bg-well" />
+                {sheet.colWidths.map((w, c) => <th key={c} className={`border-b border-r border-line bg-well px-1 py-1 text-xs font-medium ${c === sel.col ? "!bg-brand text-white" : "text-muted"}`} style={{ minWidth: Math.max(36, w * 7.2), maxWidth: Math.max(36, w * 7.2) }}>{colName(c)}</th>)}
               </tr>
             </thead>
             <tbody>
               {sheet.rows.map((r, ri) => (
                 <tr key={ri}>
-                  <td className={`sticky left-0 z-[5] border-b border-r border-line bg-brand-50 px-1 text-center text-xs font-semibold ${ri === sel.row ? "!bg-brand text-white" : "text-muted"}`}>{ri + 1}</td>
+                  <td className={`sticky left-0 z-[5] border-b border-r border-line bg-well px-1 text-center text-xs font-medium ${ri === sel.row ? "!bg-brand text-white" : "text-muted"}`}>{ri + 1}</td>
                   {sheet.colWidths.map((w, ci) => {
                     const c = r[ci] ?? null;
                     const v = vals[ri]?.[ci] ?? null;
@@ -221,10 +222,10 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
                     if (s === "section") Object.assign(style, { color: spec.theme.primary, fontWeight: 700 });
                     if (s === "total") Object.assign(style, { background: spec.theme.surface, fontWeight: 700, borderTop: `2px solid ${spec.theme.primary}` });
                     if (s === "kpi") Object.assign(style, { color: spec.theme.primary, fontWeight: 700, fontSize: 16, background: `${spec.theme.accent}22` });
-                    if (s === "kpiLabel") Object.assign(style, { color: "#5b6070", fontSize: 12, fontWeight: 600, background: `${spec.theme.accent}22` });
+                    if (s === "kpiLabel") Object.assign(style, { color: "#5d5670", fontSize: 12, fontWeight: 600, background: `${spec.theme.accent}22` });
                     if (s === "input") Object.assign(style, { color: "#1d4ed8", background: `${spec.theme.surface}88` });
                     if (s === "label") Object.assign(style, { fontWeight: 600 });
-                    if (s === "note" || s === "subtitle") Object.assign(style, { color: "#5b6070", fontStyle: "italic" });
+                    if (s === "note" || s === "subtitle") Object.assign(style, { color: "#5d5670", fontStyle: "italic" });
                     if (typeof v === "number" && v < 0) style.color = "#b3261e";
                     const isNum = typeof v === "number";
                     return (
@@ -234,7 +235,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
                         onClick={() => { commit(); setSel({ col: ci, row: ri }); }}
                         onDoubleClick={() => { setSel({ col: ci, row: ri }); setDraft(c?.f ? `=${c.f}` : c?.v == null ? "" : String(c.v)); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }}
                         title={c?.f ? `=${c.f}` : undefined}
-                        className={`h-7 ${typeof v === "string" && !r[ci + 1] ? "" : "truncate"} whitespace-nowrap border-b border-r border-[#ebe5f7] px-1.5 ${isNum ? "text-right tabular-nums" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-brand" : ""} ${err ? "text-alert" : ""} ${flagged.has(`${ci}:${ri}`) ? "flag" : ""}`}
+                        className={`h-7 ${typeof v === "string" && !r[ci + 1] ? "" : "truncate"} whitespace-nowrap border-b border-r border-line px-1.5 ${isNum ? "text-right tabular-nums" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-brand" : ""} ${err ? "text-alert" : ""} ${flagged.has(`${ci}:${ri}`) ? "flag" : ""}`}
                         style={style}
                       >
                         {display(v, c, spec.currency)}
@@ -248,8 +249,8 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
           <button type="button" className="btn btn-outline btn-sm m-2" onClick={() => updateSheet((s) => ({ ...s, rows: [...s.rows, Array(s.colWidths.length).fill(null)] }))}><Plus size={15} aria-hidden />Row</button>
         </div>
 
-        <div className="flex shrink-0 gap-1 overflow-x-auto border-t border-line p-1.5" role="group" aria-label="Sheets">
-          {spec.sheets.map((s, i) => <button key={s.name} type="button" aria-pressed={i === si} onClick={() => { commit(); setSi(i); setSel({ col: 0, row: 0 }); }} className="whitespace-nowrap rounded-sm px-3 py-1 text-[13px] font-semibold text-ink-2 hover:bg-brand-50 aria-pressed:bg-brand aria-pressed:text-white">{s.name}</button>)}
+        <div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-line p-2.5" role="group" aria-label="Sheets">
+          {spec.sheets.map((s, i) => <button key={s.name} type="button" aria-pressed={i === si} onClick={() => { commit(); setSi(i); setSel({ col: 0, row: 0 }); }} className="min-h-8 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-brand-50 aria-pressed:bg-brand aria-pressed:text-white">{s.name}</button>)}
         </div>
       </div>
       )}

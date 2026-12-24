@@ -3,6 +3,7 @@ import { db, schema } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
 import { getAccount } from "@/lib/billing/entitlements";
 import { getCategory } from "@/lib/catalog";
+import { PageHead } from "@/components/card";
 import { GeneratorForm } from "./generator-form";
 
 export const metadata = { title: "New product" };
@@ -15,7 +16,7 @@ export default async function NewPage({ searchParams }: { searchParams: Promise<
   const { category } = await searchParams;
   return (
     <>
-      <h1 className="title mb-6">New product</h1>
+      <PageHead title="New product" />
       <GeneratorForm categories={categories} maxPages={acc.entitlement.plan.maxPages} creditsLeft={acc.creditsLeft} initialCategory={category} />
     </>
   );

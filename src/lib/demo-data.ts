@@ -34,7 +34,7 @@ const SHEET_TEMPLATES: { slug: string; category: string; topic: string; niche: s
 ];
 
 /** An invitation that is made for a run: every guest gets their own name, table and reply date. */
-function guestInvitation(): DocSpec {
+export function guestInvitation(): DocSpec {
   const b = (id: string, x: object) => ({ id, ...x }) as Block;
   return docSpecSchema.parse({
     version: 1, kind: "document", title: "Orchard supper", category: "invitation",

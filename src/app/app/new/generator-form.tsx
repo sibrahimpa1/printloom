@@ -2,7 +2,9 @@
 
 import { useActionState, useDeferredValue, useMemo, useState } from "react";
 import Link from "next/link";
-import { DocThumb, SheetThumb } from "@/components/thumbs";
+import { WandSparkles } from "lucide-react";
+import { Laptop, Mockup, SCENES, sceneFor, type Scene } from "@/components/mockup";
+import { SheetThumb } from "@/components/thumbs";
 import { assembleDoc, sheetTheme } from "@/lib/ai/assemble";
 import { demoDocument } from "@/lib/ai/demo";
 import { creditsFor } from "@/lib/ai/pricing";
@@ -31,9 +33,9 @@ export function GeneratorForm({ categories, maxPages, creditsLeft, initialCatego
   const doc = cat.kind === "document";
 
   return (
-    <form action={action} className="grid gap-10 lg:grid-cols-[minmax(0,576px)_300px] xl:gap-20">
+    <form action={action} className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <input type="hidden" name="kind" value={cat.kind} />
-      <div className="max-w-xl space-y-5">
+      <div className="card space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="category">Product</label>
@@ -59,8 +61,8 @@ export function GeneratorForm({ categories, maxPages, creditsLeft, initialCatego
         <div><label className="label" htmlFor="instructions">Notes</label><textarea id="instructions" name="instructions" className="input block" rows={3} maxLength={1000} /></div>
         {state.error && <p className="note note-alert" role="alert">{state.error}</p>}
         <div className="flex flex-wrap items-center gap-4">
-          <button className="btn btn-primary" disabled={pending || short}>{pending ? "Starting" : "Make it"}</button>
-          {creditsLeft === undefined ? <span>Sample text</span> : <span className="tabular-nums">{cost} of your {creditsLeft} {creditsLeft === 1 ? "credit" : "credits"}</span>}
+          <button className="btn btn-primary" disabled={pending || short}><WandSparkles size={17} aria-hidden />{pending ? "Starting" : "Make it"}</button>
+          {creditsLeft === undefined ? <span className="badge badge-brand">Sample text</span> : <span className="tabular-nums">{cost} of your {creditsLeft} {creditsLeft === 1 ? "credit" : "credits"}</span>}
           {short && <Link href="/pricing" className="link">Get more credits</Link>}
         </div>
       </div>
@@ -83,13 +85,21 @@ function Preview(now: { slug: string; style: string; topic: string; pages: numbe
     const params: GenerateParams = { kind: "document", category: slug, topic: title, niche: "", audience: "", styleId: style, pages, tone: "Warm", pageSize, currency: "USD", instructions: "" };
     return { doc: assembleDoc(demoDocument(params), params) };
   }, [slug, style, topic, pages, pageSize]);
+  const [scene, setScene] = useState<Scene | null>(null);
   if (!made) return null;
+  const own = sceneFor(slug), shown = scene ?? own;
   return (
-    <figure className="hidden lg:block">
-      <div className="dots flex min-h-[380px] flex-col items-center gap-6 border border-line p-6">
-        {made.doc ? made.doc.pages.slice(0, 2).map((_, i) => <DocThumb key={i} spec={made.doc!} page={i} width={i ? 150 : 230} />) : <SheetThumb spec={made.sheet!} width={240} />}
-      </div>
-      <figcaption className="mt-2 text-[13px] text-muted">Layout with sample text</figcaption>
+    <figure className="hero relative hidden min-h-[560px] flex-col items-center justify-center gap-8 overflow-hidden p-8 lg:sticky lg:top-24 lg:flex">
+      <div aria-hidden className="absolute left-1/2 top-1/2 size-[480px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(255_255_255/.34),transparent)]" />
+      <div key={slug + shown} className="relative grid flex-1 place-items-center">{made.doc ? <Mockup spec={made.doc} scene={shown} width={shown === "fan" ? 210 : 264} /> : <Laptop><span className="block [zoom:1.9]"><SheetThumb spec={made.sheet!} width={196} /></span></Laptop>}</div>
+      <figcaption className="relative flex w-full flex-wrap items-center justify-between gap-3">
+        <span className="badge badge-glass">Layout with sample text</span>
+        {made.doc && (
+          <span role="group" aria-label="Show as" className="flex gap-1 rounded-full bg-[rgb(60_10_90/.24)] p-1">
+            {[...new Set<Scene>([own, "fan"])].map((s) => <button key={s} type="button" aria-pressed={s === shown} onClick={() => setScene(s)} className="min-h-8 rounded-full px-3 text-[13px] font-medium transition-colors hover:bg-white/15 aria-pressed:bg-white aria-pressed:text-brand-600">{SCENES[s]}</button>)}
+          </span>
+        )}
+      </figcaption>
     </figure>
   );
 }

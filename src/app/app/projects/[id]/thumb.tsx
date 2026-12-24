@@ -18,7 +18,7 @@ export const PageThumb = memo(function PageThumb({ spec, page, width, highlight 
   }, [spec, page, highlight]);
   useEffect(() => { const t = setTimeout(draw, 120); return () => clearTimeout(t); }, [draw]);
   return (
-    <span className="sheet relative block overflow-hidden" style={{ width, height: h * scale }}>
+    <span className="paper" style={{ width, height: h * scale }}>
       <iframe ref={frame} title={`Page ${page + 1}`} aria-hidden srcDoc={html} onLoad={draw} tabIndex={-1} sandbox="allow-same-origin" className="pointer-events-none absolute left-0 top-0 origin-top-left border-0" style={{ width: w, height: h, transform: `scale(${scale})` }} />
     </span>
   );

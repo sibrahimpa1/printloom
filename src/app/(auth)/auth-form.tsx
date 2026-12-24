@@ -19,7 +19,7 @@ export function AuthForm({ mode, next }: { mode: "login" | "signup"; next?: stri
       </div>
       {state.error && <p className="note note-alert" role="alert">{state.error}</p>}
       <button className="btn btn-primary w-full" disabled={pending}>{mode === "login" ? "Log in" : "Create account"}</button>
-      <Link className="link inline-block" href={`${other}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>{mode === "login" ? "Create an account" : "Log in instead"}</Link>
+      <Link className="link block text-center" href={`${other}${next ? `?next=${encodeURIComponent(next)}` : ""}`}>{mode === "login" ? "Create an account" : "Log in instead"}</Link>
     </form>
   );
 }

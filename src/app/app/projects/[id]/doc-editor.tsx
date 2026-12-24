@@ -154,9 +154,9 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
       <div className="seg flex w-full" role="group" aria-label="What to edit">{TABS.map(([id, label]) => <button key={id} type="button" className="flex-1" aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</div>
       {tab === "block" && (<>
         {block && (<>
-          <div className="flex items-center justify-between">
-            <h2 className="subtitle">{BLOCK_LABELS[block.type]}</h2>
-            <div className="flex">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="subtitle truncate">{BLOCK_LABELS[block.type]}</h2>
+            <div className="-mr-2 flex">
               <IconButton label="Move up" onClick={() => blockAction("up")}><ChevronUp size={17} /></IconButton>
               <IconButton label="Move down" onClick={() => blockAction("down")}><ChevronDown size={17} /></IconButton>
               <IconButton label="Duplicate block" onClick={() => blockAction("copy")}><Copy size={16} /></IconButton>
@@ -167,7 +167,7 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
         </>)}
         <InsertMenu onAdd={addBlock} />
         {!block && page.blocks.length > 0 && (
-          <ul aria-label={`Blocks on page ${pageIndex + 1}`}>{page.blocks.map((b) => <li key={b.id}><button type="button" className="w-full border-b truncate border-line py-1.5 text-left hover:text-brand" onClick={() => { setBlockId(b.id); canvas.current?.reveal(b.id); }}>{BLOCK_LABELS[b.type]} <span className="text-muted">{textsOf(b).find((t) => t.trim())}</span></button></li>)}</ul>
+          <ul className="-mx-2.5" aria-label={`Blocks on page ${pageIndex + 1}`}>{page.blocks.map((b) => <li key={b.id}><button type="button" className="flex min-h-10 w-full items-center gap-2 rounded-xl px-2.5 text-left hover:bg-brand-50 hover:text-brand-600" onClick={() => { setBlockId(b.id); canvas.current?.reveal(b.id); }}><span className="shrink-0 font-medium">{BLOCK_LABELS[b.type]}</span> <span className="truncate text-[13px] text-muted">{textsOf(b).find((t) => t.trim())}</span></button></li>)}</ul>
         )}
       </>)}
       {tab === "page" && (<>
@@ -205,12 +205,12 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
     <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["pdf", "docx"]} caps={caps} printable={shown} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} panel={panel}>
       {covered}
       <div className={covered ? "hidden" : "flex h-full"}>
-        <ol aria-label="Pages" className="hidden w-[128px] shrink-0 space-y-3 overflow-y-auto border-r border-line p-4 lg:block">
+        <ol aria-label="Pages" className="hidden w-[124px] shrink-0 space-y-3 overflow-y-auto border-r border-line p-4 lg:block">
           {spec.pages.map((p, i) => (
             <li key={p.id}>
-              <button type="button" aria-current={p.id === page.id ? "page" : undefined} onClick={() => goTo(i)} className="group block text-left">
+              <button type="button" aria-current={p.id === page.id ? "page" : undefined} onClick={() => goTo(i)} className="group block rounded-md">
                 <PageThumb spec={shown} page={i} width={92} />
-                <span className="mt-1.5 inline-block min-w-6 px-1 text-center text-[13px] tabular-nums group-aria-[current]:bg-brand group-aria-[current]:text-white">{i + 1}</span>
+                <span className="mx-auto mt-2 block w-fit min-w-6 rounded-full px-2 text-center text-[12px] leading-5 tabular-nums text-muted group-aria-[current]:bg-brand group-aria-[current]:text-white">{i + 1}</span>
               </button>
             </li>
           ))}
@@ -222,12 +222,12 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
               onPick={(p, b) => { if (p) setPageId(p); setBlockId(b); if (b && mode === "edit") setTab("block"); }}
               onText={(id, text) => updateBlock(id, { text })} />
           </div>
-          <div className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1">
+          <div className="flex shrink-0 items-center gap-1 border-t border-line px-3 py-1.5">
             <IconButton label="Previous page" disabled={pageIndex === 0} onClick={() => goTo(pageIndex - 1)}><ChevronLeft size={17} /></IconButton>
             <span className="text-[13px] tabular-nums">Page {pageIndex + 1} of {spec.pages.length}</span>
             <IconButton label="Next page" disabled={pageIndex === spec.pages.length - 1} onClick={() => goTo(pageIndex + 1)}><ChevronRight size={17} /></IconButton>
             <label className="ml-auto flex items-center gap-2 text-[13px]">Zoom
-              <select className="input !h-8 !min-h-0 !w-auto !py-0" value={zoom} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}><option value="fit">Fit</option>{[0.5, 0.75, 1, 1.5, 2].map((z) => <option key={z} value={z}>{z * 100}%</option>)}</select>
+              <select className="input !h-9 !min-h-0 !w-auto !py-0" value={zoom} onChange={(e) => setZoom(e.target.value === "fit" ? "fit" : Number(e.target.value))}><option value="fit">Fit</option>{[0.5, 0.75, 1, 1.5, 2].map((z) => <option key={z} value={z}>{z * 100}%</option>)}</select>
             </label>
           </div>
         </div>
@@ -241,15 +241,15 @@ const INKS = { primary: "Headings", secondary: "Subheads", accent: "Accent", bac
 function Design({ theme, setTheme }: { theme: Theme; setTheme: (p: Partial<Theme>) => void }) {
   const fonts = FONTS.map((f) => [f.name, f.name] as [string, string]);
   return (<>
-    <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Style">
+    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Style">
       {STYLE_PRESETS.map((s) => (
-        <button key={s.id} type="button" aria-pressed={theme.styleId === s.id} onClick={() => setTheme({ ...s.theme, pageSize: theme.pageSize })} className="flex items-center gap-2 border border-line p-1.5 text-left text-[13px] aria-pressed:border-brand aria-pressed:bg-brand-50 aria-pressed:font-semibold">
-          <span aria-hidden className="flex shrink-0 border border-line"><i className="h-5 w-2.5" style={{ background: s.theme.palette.primary }} /><i className="h-5 w-2.5" style={{ background: s.theme.palette.accent }} /></span>{s.name}
+        <button key={s.id} type="button" aria-pressed={theme.styleId === s.id} onClick={() => setTheme({ ...s.theme, pageSize: theme.pageSize })} className="flex min-h-10 items-center gap-2 rounded-xl border border-line-2 p-1.5 text-left text-[13px] leading-4 transition-colors hover:border-[#bda9e6] aria-pressed:border-brand aria-pressed:bg-brand-50 aria-pressed:font-medium">
+          <span aria-hidden className="flex shrink-0 overflow-hidden rounded-lg"><i className="h-7 w-3" style={{ background: s.theme.palette.primary }} /><i className="h-7 w-3" style={{ background: s.theme.palette.accent }} /></span>{s.name}
         </button>
       ))}
     </div>
     <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-      {(Object.keys(INKS) as (keyof typeof INKS)[]).map((k) => <label key={k} className="flex items-center gap-2 text-[13px]"><input type="color" value={theme.palette[k]} onChange={(e) => setTheme({ palette: { ...theme.palette, [k]: e.target.value } })} className="h-7 w-8 cursor-pointer border border-line bg-white p-0.5" />{INKS[k]}</label>)}
+      {(Object.keys(INKS) as (keyof typeof INKS)[]).map((k) => <label key={k} className="flex items-center gap-2 text-[13px]"><input type="color" value={theme.palette[k]} onChange={(e) => setTheme({ palette: { ...theme.palette, [k]: e.target.value } })} className="swatch" />{INKS[k]}</label>)}
     </div>
     <div className="grid grid-cols-2 gap-3">
       <Choice label="Heading font" value={theme.headingFont} options={fonts} onChoose={(headingFont) => setTheme({ headingFont })} />

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Ellipsis } from "lucide-react";
+import { Copy, Ellipsis, Trash2 } from "lucide-react";
 
 const DELETED = "printloom:deleted";
 interface Deleted { id: string; title: string; error?: string }
@@ -35,11 +35,11 @@ export function ProjectMenu({ id, title, ready }: { id: string; title: string; r
     router.refresh();
   };
   return (
-    <details ref={menu} className="absolute right-0 top-[244px] max-sm:top-[225px]" onKeyDown={(e) => { if (e.key === "Escape" && menu.current) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); } }}>
+    <details ref={menu} className="absolute bottom-3 right-3" onKeyDown={(e) => { if (e.key === "Escape" && menu.current) { menu.current.open = false; menu.current.querySelector("summary")?.focus(); } }}>
       <summary className="btn btn-ghost btn-icon list-none" aria-label={`Actions for ${title}`}><Ellipsis size={18} /></summary>
-      <div className="absolute right-0 z-20 mt-1 w-36 border-[1.5px] border-brand bg-white py-1">
-        {ready && <button type="button" disabled={busy} onClick={copy} className="block w-full px-3 py-1.5 text-left hover:bg-brand-50 focus-visible:-outline-offset-2">Duplicate</button>}
-        <button type="button" disabled={busy} onClick={remove} className="block w-full px-3 py-1.5 text-left hover:bg-brand-50 focus-visible:-outline-offset-2">Delete</button>
+      <div className="menu absolute bottom-full right-0 z-20 mb-1 w-40">
+        {ready && <button type="button" disabled={busy} onClick={copy}><Copy size={16} aria-hidden />Duplicate</button>}
+        <button type="button" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden />Delete</button>
       </div>
     </details>
   );
@@ -62,8 +62,8 @@ export function UndoDelete() {
     router.refresh();
   };
   return (
-    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-      {last && <div className="on-ink pointer-events-auto flex max-w-full items-center gap-4 rounded bg-brand px-4 py-2.5 text-white"><span className="truncate">{last.error ?? `Deleted ${last.title}`}</span>{!last.error && <button type="button" className="font-semibold underline underline-offset-2" onClick={undo}>Undo</button>}</div>}
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 md:bottom-6">
+      {last && <div data-active className="pointer-events-auto flex max-w-full items-center gap-4 rounded-2xl bg-ink px-5 py-3 text-white shadow-pop"><span className="truncate">{last.error ?? `Deleted ${last.title}`}</span>{!last.error && <button type="button" className="font-semibold underline underline-offset-2" onClick={undo}>Undo</button>}</div>}
     </div>
   );
 }

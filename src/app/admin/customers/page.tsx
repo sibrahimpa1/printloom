@@ -3,7 +3,9 @@ import { desc, ilike, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { contains } from "@/lib/http";
 import { date } from "@/lib/time";
-import { PageTitle, Status } from "@/components/admin-ui";
+import { Search, Users } from "lucide-react";
+import { Status } from "@/components/admin-ui";
+import { Empty, PageHead, Panel } from "@/components/card";
 
 export const metadata = { title: "Customers" };
 
@@ -25,15 +27,15 @@ export default async function Customers({ searchParams }: { searchParams: Promis
   const link = (p: number) => `?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`;
   return (
     <>
-      <PageTitle title="Customers"><form><input type="search" name="q" defaultValue={q} className="input !w-60" placeholder="Email or name" aria-label="Search customers" /></form></PageTitle>
-      <div className="overflow-x-auto">
-        <table className="table-clean">
+      <PageHead title="Customers" />
+      <Panel icon={Users} title="All customers" end={<form className="relative"><Search size={17} className="pointer-events-none absolute left-3.5 top-[11px] text-muted" aria-hidden /><input type="search" name="q" defaultValue={q} className="input !w-60 !pl-10" placeholder="Email or name" aria-label="Search customers" /></form>}>
+        <table className="data">
           <thead><tr><th>Customer</th><th>Plan</th><th>Subscription</th><th className="text-right">Products</th><th className="text-right">Credits, 30 days</th><th>Joined</th><th>Last seen</th></tr></thead>
           <tbody>
             {rows.map(({ u, plan, status, projects, credits30 }) => (
               <tr key={u.id}>
-                <td><Link className="font-semibold hover:underline" href={`/admin/customers/${u.id}`}>{u.email}</Link><div className="text-[13px] text-muted">{[u.name, u.role === "admin" && "admin", u.disabled && "disabled"].filter(Boolean).join(", ")}</div></td>
-                <td className="capitalize">{plan ?? "free"}</td>
+                <td><Link className="font-semibold hover:text-brand-600" href={`/admin/customers/${u.id}`}>{u.email}</Link><div className="text-[13px] text-muted">{[u.name, u.role === "admin" && "admin", u.disabled && "disabled"].filter(Boolean).join(", ")}</div></td>
+                <td><span className={`badge capitalize ${plan ? "badge-brand" : ""}`}>{plan ?? "free"}</span></td>
                 <td>{status ? <Status status={status} /> : <span className="text-muted">None</span>}</td>
                 <td className="text-right">{projects}</td>
                 <td className="text-right">{credits30}</td>
@@ -43,8 +45,8 @@ export default async function Customers({ searchParams }: { searchParams: Promis
             ))}
           </tbody>
         </table>
-      </div>
-      {!rows.length && <p className="mt-4 text-muted">Nobody matches.</p>}
+        {!rows.length && <Empty>Nobody matches.</Empty>}
+      </Panel>
       <div className="mt-4 flex gap-2">
         {pageNo > 1 && <Link className="btn btn-outline btn-sm" href={link(pageNo - 1)}>Newer</Link>}
         {rows.length === 50 && <Link className="btn btn-outline btn-sm" href={link(pageNo + 1)}>Older</Link>}

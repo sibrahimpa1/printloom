@@ -1,21 +1,21 @@
 import type { Template } from "@/lib/db/schema";
-import type { DocSpec } from "@/lib/doc/types";
-import type { SheetSpec } from "@/lib/sheet/types";
-import { withSamples } from "@/lib/doc/text";
 import { getCategory } from "@/lib/catalog";
-import { DocThumb, SheetThumb } from "./thumbs";
+import { MockupTile } from "./project-card";
 
 export type Listed = Pick<Template, "id" | "kind" | "title" | "categorySlug" | "spec" | "premium">;
+export const GRID = "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(232px,1fr))] sm:gap-5";
 
 export function TemplateGrid({ templates, action }: { templates: Listed[]; action: (t: Listed) => React.ReactNode }) {
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-[repeat(auto-fill,minmax(196px,1fr))] sm:gap-x-8">
+    <ul className={GRID}>
       {templates.map((t) => (
-        <li key={t.id}>
-          <div className="flex h-[232px] items-end max-sm:[zoom:.92]">{t.kind === "document" ? <DocThumb spec={withSamples(t.spec as DocSpec)} width={168} /> : <SheetThumb spec={t.spec as SheetSpec} width={176} />}</div>
-          <h2 className="mt-4 truncate font-semibold">{t.title}</h2>
-          <p className="mb-2 text-[13px] text-muted">{getCategory(t.categorySlug)?.name ?? t.categorySlug}{t.premium && ", premium"}</p>
-          {action(t)}
+        <li key={t.id} className="card relative flex flex-col !p-0">
+          <MockupTile kind={t.kind} category={t.categorySlug} spec={t.spec} />
+          {t.premium && <span className="badge badge-brand absolute right-3 top-3 !bg-white">Premium</span>}
+          <div className="flex flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2.5 p-4">
+            <div className="min-w-0 flex-1 basis-32"><h2 className="truncate text-[15px] font-semibold" title={t.title}>{t.title}</h2><p className="truncate text-[13px] text-muted">{getCategory(t.categorySlug)?.name ?? t.categorySlug}</p></div>
+            {action(t)}
+          </div>
         </li>
       ))}
     </ul>

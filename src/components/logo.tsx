@@ -1,14 +1,19 @@
-/** Two sheets out of register: the second ink never lands quite where the first did. */
-export function LogoMark({ size = 28 }: { size?: number }) {
+import { useId } from "react";
+
+/** A sheet coming off the stack. */
+export function LogoMark({ size = 36 }: { size?: number }) {
+  const id = useId();
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M3 3h20v20H3z" fill="#c9b6f3" />
-      <path d="M9 9h20v20H9z" fill="#5a2ad1" />
-      <path d="M14 14h10M14 19h10M14 24h6" stroke="#fff" strokeWidth="2" />
+      <defs><linearGradient id={id} x2="1" y2="1"><stop stopColor="#7c3aed" /><stop offset="1" stopColor="#ec4899" /></linearGradient></defs>
+      <rect width="32" height="32" rx="10" fill={`url(#${id})`} />
+      <rect x="12" y="7" width="13" height="16" rx="2.5" fill="#fff" opacity=".45" />
+      <rect x="7" y="9.5" width="13" height="16" rx="2.5" fill="#fff" />
+      <path d="M10 14.5h7M10 17.5h7M10 20.5h4" stroke="#8b32dd" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function Logo({ size = 26 }: { size?: number }) {
-  return <span className="inline-flex items-center gap-2 font-display text-[22px] leading-none text-brand"><LogoMark size={size} />Printloom</span>;
+export function Logo() {
+  return <span className="inline-flex items-center gap-2.5 text-[17px] font-semibold tracking-tight"><LogoMark />Printloom</span>;
 }
