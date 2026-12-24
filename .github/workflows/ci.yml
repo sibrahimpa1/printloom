@@ -46,6 +46,22 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+      CHROME_NO_SANDBOX: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run demo:build
+      - run: npm run demo:check
+
   spreadsheets-in-libreoffice:
     # Independent check: LibreOffice recalculates every generated workbook
     # and must agree with Printloom's formula engine cell by cell.

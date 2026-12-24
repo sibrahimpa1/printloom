@@ -111,7 +111,7 @@ function relsXml(rels: { id: string; type: string; target: string }[]): string {
 /** Elements that must come after <drawing> in CT_Worksheet. */
 const AFTER_DRAWING = ["<legacyDrawing", "<legacyDrawingHF", "<drawingHF", "<picture", "<oleObjects", "<controls", "<webPublishItems", "<tableParts", "<extLst"];
 
-export async function injectCharts(xlsx: Buffer, spec: SheetSpec, values: Record<string, CellValue[][]>): Promise<Buffer> {
+export async function injectCharts(xlsx: Uint8Array, spec: SheetSpec, values: Record<string, CellValue[][]>): Promise<Uint8Array> {
   if (!spec.sheets.some((s) => s.charts.length)) return xlsx;
   const zip = await JSZip.loadAsync(xlsx);
   const palette = seriesPalette(spec.theme);
@@ -153,5 +153,5 @@ export async function injectCharts(xlsx: Buffer, spec: SheetSpec, values: Record
     zip.file(sheetPath, sx);
   }
   zip.file("[Content_Types].xml", ct);
-  return Buffer.from(await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }

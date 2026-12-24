@@ -1,0 +1,67 @@
+import { Component, lazy, Suspense, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { DemoTag } from "../src/components/demo-data";
+import { Shell } from "../src/components/shell";
+import "./demo.css";
+import { reset, start } from "./backend";
+import { go, replace, useAddress, useVersion } from "./router";
+import { FIRST } from "./seed";
+
+const Editor = lazy(() => import("./screens/editor"));
+const Products = lazy(() => import("./screens/products"));
+const Templates = lazy(() => import("./screens/templates"));
+const New = lazy(() => import("./screens/new"));
+
+function Tools() {
+  const startOver = async () => {
+    if (!confirm("Bring back the demo products? Your changes in this browser will be lost.")) return;
+    await reset();
+    location.reload();
+  };
+  return <><DemoTag /><button type="button" className="hover:underline" onClick={startOver}>Reset demo</button></>;
+}
+
+function Screen() {
+  const { pathname: path, searchParams } = useAddress(), version = useVersion();
+  const editing = /^\/app\/projects\/([^/]+)$/.exec(path)?.[1];
+  const known = editing || ["/app", "/app/new", "/app/templates"].includes(path);
+  useEffect(() => { if (path === "/") replace(`/app/projects/${FIRST}`); }, [path]);
+  if (path === "/") return null;
+  if (editing) return <Editor key={editing} id={editing} />;
+  const query = Object.fromEntries(searchParams);
+  return (
+    <Shell account={false} tools={<Tools />}>
+      {path === "/app" && <Products query={query} version={version} />}
+      {path === "/app/templates" && <Templates kind={query.kind} />}
+      {path === "/app/new" && <New category={query.category} />}
+      {!known && <><h1 className="title mb-4">Page not found</h1><a className="link" href="#/app">Products</a></>}
+    </Shell>
+  );
+}
+
+class Guard extends Component<{ children: React.ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <div className="page-pad space-y-4"><h1 className="title">Something went wrong</h1><button type="button" className="btn btn-primary" onClick={() => location.reload()}>Try again</button></div>;
+  }
+}
+
+/** The product search is a plain form that asks the server for a new page. Here it changes the address instead. */
+document.addEventListener("submit", (e) => {
+  const form = e.target as HTMLFormElement;
+  if (e.defaultPrevented || !form.querySelector("input[type=search]")) return;
+  e.preventDefault();
+  go(`/app?${new URLSearchParams(new FormData(form) as never)}`);
+});
+
+function App() {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => { start().then(() => setReady(true), setError); }, []);
+  if (error) throw error;
+  return ready ? <Suspense><Screen /></Suspense> : null;
+}
+
+createRoot(document.getElementById("root")!).render(<Guard><App /></Guard>);

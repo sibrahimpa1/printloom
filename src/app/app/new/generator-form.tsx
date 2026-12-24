@@ -16,7 +16,8 @@ interface Cat { slug: string; name: string; kind: "document" | "spreadsheet"; de
 const TONES = ["Warm & encouraging", "Professional", "Playful", "Minimal & direct", "Luxurious", "Faith-based"];
 const CURRENCIES = ["USD", "EUR", "GBP", "CAD", "AUD", "BAM", "CHF", "INR", "JPY"];
 
-export function GeneratorForm({ categories, maxPages, creditsLeft, initialCategory }: { categories: Cat[]; maxPages: number; creditsLeft: number; initialCategory?: string }) {
+/** Without `creditsLeft` there is no plan to charge: the product is made from the built-in sample text. */
+export function GeneratorForm({ categories, maxPages, creditsLeft, initialCategory }: { categories: Cat[]; maxPages: number; creditsLeft?: number; initialCategory?: string }) {
   const [state, action, pending] = useActionState(generateAction, {});
   const first = categories.find((c) => c.slug === initialCategory) ?? categories[0];
   const [slug, setSlug] = useState(first?.slug);
@@ -26,6 +27,7 @@ export function GeneratorForm({ categories, maxPages, creditsLeft, initialCatego
   const [topic, setTopic] = useState("");
   const [pageSize, setPageSize] = useState<"letter" | "a4">("letter");
   const cost = creditsFor(cat.kind, pages);
+  const short = creditsLeft !== undefined && creditsLeft < cost;
   const doc = cat.kind === "document";
 
   return (
@@ -57,9 +59,9 @@ export function GeneratorForm({ categories, maxPages, creditsLeft, initialCatego
         <div><label className="label" htmlFor="instructions">Notes</label><textarea id="instructions" name="instructions" className="input block" rows={3} maxLength={1000} /></div>
         {state.error && <p className="note note-alert" role="alert">{state.error}</p>}
         <div className="flex flex-wrap items-center gap-4">
-          <button className="btn btn-primary" disabled={pending || creditsLeft < cost}>{pending ? "Starting" : "Make it"}</button>
-          <span className="tabular-nums">{cost} of your {creditsLeft} {creditsLeft === 1 ? "credit" : "credits"}</span>
-          {creditsLeft < cost && <Link href="/pricing" className="link">Get more credits</Link>}
+          <button className="btn btn-primary" disabled={pending || short}>{pending ? "Starting" : "Make it"}</button>
+          {creditsLeft === undefined ? <span>Sample text</span> : <span className="tabular-nums">{cost} of your {creditsLeft} {creditsLeft === 1 ? "credit" : "credits"}</span>}
+          {short && <Link href="/pricing" className="link">Get more credits</Link>}
         </div>
       </div>
       <Preview slug={slug} style={style} topic={topic} pages={doc ? pages : 1} pageSize={pageSize} />

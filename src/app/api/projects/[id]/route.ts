@@ -5,9 +5,8 @@ import { db, schema } from "@/lib/db";
 import { getUser } from "@/lib/auth/session";
 import { BodyTooLargeError, readBody } from "@/lib/http";
 import { autoSnapshot } from "@/lib/versions";
-import { editorStateSchema, getOwnedProject, validateSpec } from "@/lib/projects";
-
-const MAX_BODY = 3_000_000;
+import { getOwnedProject } from "@/lib/projects";
+import { MAX_SPEC_BYTES, patchSchema, refusedSpec, savedTitle, validateSpec } from "@/lib/project-rules";
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser();
@@ -16,13 +15,6 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   if (!p) return NextResponse.json({ error: "not found" }, { status: 404 });
   return NextResponse.json({ id: p.id, status: p.status, error: p.error, title: p.title, version: p.version });
 }
-
-const patchSchema = z.object({
-  version: z.number().int().min(1),
-  title: z.string().trim().min(1).max(200).optional(),
-  spec: z.unknown().optional(),
-  editorState: editorStateSchema.optional(),
-});
 
 /**
  * Autosave. Optimistic concurrency: the client sends the version it edited;
@@ -37,7 +29,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (p.status !== "ready") return NextResponse.json({ error: "Project is not ready yet" }, { status: 423 });
   let json: unknown;
   try {
-    json = JSON.parse((await readBody(req, MAX_BODY)).toString("utf8"));
+    json = JSON.parse((await readBody(req, MAX_SPEC_BYTES)).toString("utf8"));
   } catch (e) {
     if (e instanceof BodyTooLargeError) return NextResponse.json({ error: "Project is too large" }, { status: 413 });
     return NextResponse.json({ error: "Invalid payload" }, { status: 400 });
@@ -57,15 +49,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     try {
       validSpec = validateSpec(p.kind, spec);
     } catch (e) {
-      const issue = e instanceof z.ZodError ? e.issues[0] : null;
-      return NextResponse.json({ error: "Invalid document structure", at: issue?.path.join("."), reason: issue?.message }, { status: 400 });
+      return NextResponse.json(refusedSpec(e), { status: 400 });
     }
   }
-  const nextTitle = title ?? (validSpec as { title?: string } | undefined)?.title ?? p.title;
   const updated = await db.transaction(async (tx) => {
     const rows = await tx
       .update(schema.projects)
-      .set({ ...(validSpec !== undefined ? { spec: validSpec } : {}), title: nextTitle.slice(0, 200), editorState: editorState ?? p.editorState, version: version + 1, updatedAt: new Date(), lastOpenedAt: new Date() })
+      .set({ ...(validSpec !== undefined ? { spec: validSpec } : {}), title: savedTitle(title, validSpec, p.title), editorState: editorState ?? p.editorState, version: version + 1, updatedAt: new Date(), lastOpenedAt: new Date() })
       .where(and(eq(schema.projects.id, p.id), eq(schema.projects.version, version)))
       .returning({ version: schema.projects.version });
     // `p` was read before the update; its version matching means nobody saved in between.

@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Download, Loader2, Redo2, Undo2, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Printer, Redo2, Undo2, X, type LucideIcon } from "lucide-react";
+import type { DocSpec } from "@/lib/doc/types";
 import type { Conflict, SaveStatus } from "./use-project-state";
 
-export interface Capabilities { canExport: boolean; canGoogle: boolean; googleConfigured: boolean; googleConnected: boolean; demo: boolean; maxCopies: number }
+export interface Capabilities {
+  canExport: boolean; canGoogle: boolean; googleConfigured: boolean; googleConnected: boolean; demo: boolean; maxCopies: number;
+  /** Without a server: PDFs come from the browser's own print dialog, and Google Sheets is out. */
+  print?: (copies: DocSpec[]) => Promise<void>;
+}
 export interface Mode<M extends string> { id: M; label: string; icon: LucideIcon; count?: number }
 
 const STATUS: Record<SaveStatus, string> = { saved: "Saved", unsaved: "Editing", saving: "Saving", error: "Offline, retrying", refused: "Not saved. Undo the last change.", conflict: "Changed in another tab" };
@@ -13,9 +18,9 @@ const FORMAT = { pdf: "PDF", docx: "Word", xlsx: "Excel" } as const;
 type Format = keyof typeof FORMAT;
 
 /** Header, mode palette, main area and side panel. Shared by the document and the spreadsheet editor. */
-export function EditorFrame<M extends string, S>({ projectId, title, onTitle, status, undo, redo, canUndo, canRedo, formats, caps, beforeExport, modes, mode, onMode, conflict, resolveConflict, tools, panel, children }: {
+export function EditorFrame<M extends string, S>({ projectId, title, onTitle, status, undo, redo, canUndo, canRedo, formats, caps, printable, beforeExport, modes, mode, onMode, conflict, resolveConflict, tools, panel, children }: {
   projectId: string; title: string; onTitle: (t: string) => void; status: SaveStatus; undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean;
-  formats: Format[]; caps: Capabilities; beforeExport: () => Promise<void>;
+  formats: Format[]; caps: Capabilities; printable?: DocSpec; beforeExport: () => Promise<void>;
   modes: Mode<M>[]; mode: M; onMode: (m: M) => void;
   conflict: Conflict<S> | null; resolveConflict: (keep: "mine" | "theirs") => void;
   tools?: React.ReactNode; panel: React.ReactNode; children: React.ReactNode;
@@ -38,6 +43,8 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
   }
   const download = (format: Format) => {
     if (!caps.canExport) return plans("Downloads are part of the Creator and Pro plans.");
+    const { print } = caps;
+    if (format === "pdf" && print && printable) return void run(format, () => print([printable]));
     void run(format, async () => {
       const res = await fetch(`/api/projects/${projectId}/export?format=${format}`);
       if (!res.ok) {
@@ -90,11 +97,11 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
           </span>
           <span className="flex gap-2">
             {formats.map((f, i) => (
-              <button key={f} type="button" className={`btn btn-sm ${i ? "btn-outline" : "btn-primary"}`} onClick={() => download(f)} disabled={!!busy} data-testid={`export-${f}`} aria-label={`Download ${FORMAT[f]}`}>
-                {busy === f ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Download size={15} aria-hidden />}{FORMAT[f]}
+              <button key={f} type="button" className={`btn btn-sm ${i ? "btn-outline" : "btn-primary"}`} onClick={() => download(f)} disabled={!!busy} data-testid={`export-${f}`} aria-label={f === "pdf" && caps.print ? "Print or save as PDF" : `Download ${FORMAT[f]}`}>
+                {busy === f ? <Loader2 size={15} className="animate-spin" aria-hidden /> : f === "pdf" && caps.print ? <Printer size={15} aria-hidden /> : <Download size={15} aria-hidden />}{FORMAT[f]}
               </button>
             ))}
-            {formats.includes("xlsx") && <button type="button" className="btn btn-sm btn-outline" onClick={google} disabled={!!busy}>Google Sheets</button>}
+            {formats.includes("xlsx") && !caps.print && <button type="button" className="btn btn-sm btn-outline" onClick={google} disabled={!!busy}>Google Sheets</button>}
           </span>
         </header>
         {msg && (

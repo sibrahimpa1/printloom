@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { env } from "./env";
 import { db, schema } from "./db";
-import { sniffImage } from "./image";
+import { MAX_ASSET_BYTES, NOT_AN_IMAGE, TOO_BIG, sniffImage } from "./image";
 import type { DocSpec } from "./doc/types";
 
 /**
@@ -16,14 +16,12 @@ const pathFor = (id: string) => {
   return join(root(), id);
 };
 
-export const MAX_ASSET_BYTES = 5 * 1024 * 1024;
-
 export class BadImageError extends Error {}
 
 export async function saveAsset(userId: string, data: Buffer, name: string) {
-  if (data.length > MAX_ASSET_BYTES) throw new BadImageError("Images must be under 5 MB.");
+  if (data.length > MAX_ASSET_BYTES) throw new BadImageError(TOO_BIG);
   const info = sniffImage(data);
-  if (!info) throw new BadImageError("Use a PNG, JPG, WEBP, GIF or SVG file.");
+  if (!info) throw new BadImageError(NOT_AN_IMAGE);
   const [row] = await db.insert(schema.assets).values({ userId, mime: info.mime, width: info.width, height: info.height, bytes: data.length, name: name.slice(0, 200) }).returning();
   try {
     await mkdir(root(), { recursive: true });
@@ -41,7 +39,7 @@ export async function readAssetFor(userId: string, id: string) {
   const [row] = await db.select().from(schema.assets).where(eq(schema.assets.id, id));
   if (!row || (row.userId !== userId && !row.shared)) return null;
   const data = await readFile(pathFor(id)).catch(() => null);
-  return data ? { row, data } : null;
+  return data ? { row, mime: row.mime, data } : null;
 }
 
 export const assetIdsOf = (spec: DocSpec): string[] => [

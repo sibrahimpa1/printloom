@@ -5,7 +5,6 @@ import {
 import type { Block, DocSpec, Page } from "../doc/types";
 import { calendarMatrix, weekdayLabels } from "../doc/render-html";
 import { withSamples } from "../doc/text";
-import { readAssetFor } from "../storage";
 
 /**
  * Word export. DOCX is a flowing format, so we map each DocSpec page to a
@@ -30,7 +29,10 @@ function runs(text: string, base: { color?: string; size?: number; font?: string
   return out;
 }
 
-export async function renderDocx(source: DocSpec, ownerId?: string): Promise<Buffer> {
+/** Reads an uploaded image, or says that this customer may not have it. */
+export type ReadImage = (assetId: string) => Promise<{ mime: string; data: Uint8Array } | null>;
+
+export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promise<Uint8Array> {
   const spec = withSamples(source);
   const th = spec.theme;
   const pal = th.palette;
@@ -133,10 +135,10 @@ export async function renderDocx(source: DocSpec, ownerId?: string): Promise<Buf
         ];
       }
       case "image": {
-        if (!b.assetId || !ownerId) return [];
-        const a = await readAssetFor(ownerId, b.assetId);
+        if (!b.assetId || !readImage) return [];
+        const a = await readImage(b.assetId);
         if (!a) return [];
-        const type = a.row.mime === "image/png" ? "png" : a.row.mime === "image/gif" ? "gif" : a.row.mime === "image/jpeg" ? "jpg" : null;
+        const type = a.mime === "image/png" ? "png" : a.mime === "image/gif" ? "gif" : a.mime === "image/jpeg" ? "jpg" : null;
         if (!type) return [];
         return [
           new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type, data: a.data, transformation: { width: 560, height: b.height } })] }),
@@ -183,5 +185,5 @@ export async function renderDocx(source: DocSpec, ownerId?: string): Promise<Buf
     },
     sections,
   });
-  return Buffer.from(await Packer.toBuffer(doc));
+  return new Uint8Array(await Packer.toArrayBuffer(doc));
 }

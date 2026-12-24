@@ -10,28 +10,21 @@ import { buildXlsx } from "@/lib/sheet/xlsx";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
 import { BusyError } from "@/lib/export/gate";
-import { inlineImages } from "@/lib/storage";
+import { inlineImages, readAssetFor } from "@/lib/storage";
+import { FILE_TYPES, fileSlug } from "@/lib/project-rules";
 import { allow } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const TYPES = {
-  pdf: "application/pdf",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-} as const;
-
-const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "printloom";
-
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const p = await getOwnedProject(user, (await params).id);
   if (!p || p.status !== "ready" || !p.spec) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const format = new URL(req.url).searchParams.get("format") as keyof typeof TYPES | null;
-  if (!format || !Object.hasOwn(TYPES, format)) return NextResponse.json({ error: "Unknown format" }, { status: 400 });
+  const format = new URL(req.url).searchParams.get("format") as keyof typeof FILE_TYPES | null;
+  if (!format || !Object.hasOwn(FILE_TYPES, format)) return NextResponse.json({ error: "Unknown format" }, { status: 400 });
   if ((format === "xlsx") !== (p.kind === "spreadsheet")) return NextResponse.json({ error: "Format not available for this product" }, { status: 400 });
 
   // Paywall: downloads are a paid feature, enforced on the server.
@@ -42,10 +35,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   if (!(await allow(`export:${user.id}`, 60, 3600))) return NextResponse.json({ error: "Too many downloads in an hour. Try again shortly." }, { status: 429 });
 
-  let body: Buffer;
+  let body: Uint8Array;
   try {
     if (format === "pdf") body = await renderPdf(p.spec as DocSpec, await inlineImages(p.spec as DocSpec, user.id));
-    else if (format === "docx") body = await renderDocx(p.spec as DocSpec, user.id);
+    else if (format === "docx") body = await renderDocx(p.spec as DocSpec, (id) => readAssetFor(user.id, id));
     else body = await buildXlsx(p.spec as SheetSpec);
   } catch (e) {
     if (e instanceof BusyError) return NextResponse.json({ error: e.message }, { status: 503, headers: { "retry-after": "60" } });
@@ -57,8 +50,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   await logActivity(user.id, "project.exported", { projectId: p.id, format });
   return new NextResponse(new Uint8Array(body), {
     headers: {
-      "content-type": TYPES[format],
-      "content-disposition": `attachment; filename="${slugify(p.title)}.${format}"`,
+      "content-type": FILE_TYPES[format],
+      "content-disposition": `attachment; filename="${fileSlug(p.title)}.${format}"`,
       "cache-control": "no-store",
     },
   });

@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { Block, DocSpec } from "@/lib/doc/types";
+import type { DocSpec } from "@/lib/doc/types";
 import { docCss, renderDocBody, renderDocHtml, type RenderOptions } from "@/lib/doc/render-html";
 import { measureDocument, type PageBox } from "@/lib/doc/measure";
-
-export const assetUrl = (b: Extract<Block, { type: "image" }>) => (b.assetId ? `/api/assets/${b.assetId}` : undefined);
+import { assetUrl } from "@/lib/urls";
 
 /** Redraw a sandboxed preview from outside. The frame itself can't run scripts. */
 export function paint(d: Document, spec: DocSpec, opts: RenderOptions, extraCss = "") {

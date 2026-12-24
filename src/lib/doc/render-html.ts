@@ -1,5 +1,6 @@
 import type { Block, DocSpec, Page, PrintSettings, Theme } from "./types";
 import { fontFaceCss, fontStack } from "./fonts";
+import { fontUrl } from "../urls";
 
 /**
  * One renderer for every surface: the editor's live preview (iframe srcDoc),
@@ -139,7 +140,7 @@ function renderPage(p: Page, i: number, total: number, spec: DocSpec, opts: Rend
 /** Second line of defence behind the schema: nothing but a hex colour reaches the stylesheet. */
 const safePalette = (p: Theme["palette"]) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^#[0-9a-fA-F]{6}$/.test(v) ? v : "#000000"])) as Theme["palette"];
 
-export function docCss(input: Theme, mode: RenderOptions["mode"], fontSrc: (file: string) => string = (f) => `/fonts/${f}`, printing?: PrintSettings): string {
+export function docCss(input: Theme, mode: RenderOptions["mode"], fontSrc: (file: string) => string = fontUrl, printing?: PrintSettings): string {
   const theme = { ...input, palette: safePalette(input.palette) };
   const p = theme.palette;
   const size = PAGE_SIZES[theme.pageSize];
@@ -268,6 +269,15 @@ export function renderDocBody(spec: DocSpec, opts: RenderOptions): string {
     .map(({ p, i }) => renderPage(p, i, spec.pages.length, spec, opts))
     .join("\n");
   return `<div class="doc">${pages}</div>`;
+}
+
+/** Several copies of one design as a single print job, each starting on its own sheet. */
+export function renderCopiesHtml(copies: DocSpec[], opts: Omit<RenderOptions, "mode" | "pages">): string {
+  const all = { ...opts, mode: "print" as const };
+  const [first] = copies;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(first.title)}</title>
+<style>${docCss(first.theme, "print", opts.fontSrc, first.print)}
+.doc + .doc { break-before: page; }</style></head><body>${copies.map((c) => renderDocBody(c, all)).join("")}</body></html>`;
 }
 
 /**

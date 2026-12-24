@@ -1,11 +1,9 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "./db";
+import { AUTO_EVERY_MINUTES, KEEP_AUTOMATIC, MAX_NAMED, copyTitle } from "./project-rules";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const t = schema.projectVersions;
-const AUTO_EVERY_MINUTES = 10;
-const KEEP_AUTOMATIC = 40;
-export const MAX_NAMED = 60;
 
 /** Snapshot the product as it is before an edit, at most once every ten minutes. */
 export async function autoSnapshot(tx: Tx, project: { id: string; version: number; spec: unknown }) {
@@ -36,7 +34,7 @@ type Project = typeof schema.projects.$inferSelect;
 
 /** A new product that starts from this one, or from one of its versions. */
 export async function copyProject(project: Project, spec: unknown = project.spec): Promise<string> {
-  const title = `${project.title.slice(0, 190)} (copy)`;
+  const title = copyTitle(project.title);
   const [row] = await db.insert(schema.projects).values({
     userId: project.userId, kind: project.kind, categorySlug: project.categorySlug, title, spec: { ...(spec as object), title }, params: project.params, fromTemplateId: project.fromTemplateId, status: "ready",
   }).returning({ id: schema.projects.id });

@@ -1,0 +1,4 @@
+@import "../src/app/globals.css";
+@source "../src/components";
+@source "../src/app/app";
+@source "../src/app/not-found.tsx";

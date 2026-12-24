@@ -70,6 +70,7 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
     setError(null);
     try {
       await save();
+      if (caps.print) { await caps.print(fits.flatMap((f) => (f ? [f.spec] : []))); return setBusy(false); }
       const rows = list.table.rows.map((_, i) => rowValues(list.table, list.mapping, i));
       const res = await fetch(`/api/projects/${projectId}/batches`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows, pattern, output }) });
       if (!res.ok) setError((await res.json().catch(() => null))?.error ?? "The run couldn't start. Try again.");
@@ -113,11 +114,11 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
             {used.map((v) => (
               <Choice key={v} label={v.replace(/_/g, " ")} value={String(list.mapping[v] ?? -1)} options={[["-1", "No column"], ...list.table.headers.map((h, i) => [String(i), h || `Column ${i + 1}`] as [string, string])]} onChoose={(c) => setList({ ...list, mapping: { ...list.mapping, [v]: Number(c) } })} />
             ))}
-            <Text label="File name" value={pattern} maxLength={120} onText={setPattern} />
+            {!caps.print && (<><Text label="File name" value={pattern} maxLength={120} onText={setPattern} />
             <p className="truncate text-[13px] text-muted">{fileNames(pattern, [rowValues(list.table, list.mapping, 0)])[0]}.pdf</p>
-            <Choice label="Download as" value={output} options={[["zip", "One PDF each, zipped"], ["pdf", "One PDF for all"]]} onChoose={setOutput} />
+            <Choice label="Download as" value={output} options={[["zip", "One PDF each, zipped"], ["pdf", "One PDF for all"]]} onChoose={setOutput} /></>)}
             {caps.canExport && n <= caps.maxCopies
-              ? <button type="button" className="btn btn-primary w-full" onClick={print} disabled={busy || running}>{running ? "Printing" : `Print ${n} ${n === 1 ? "copy" : "copies"}`}</button>
+              ? <button type="button" className="btn btn-primary w-full" onClick={print} disabled={busy || running || (!!caps.print && fits.length < n)}>{running ? "Printing" : `Print ${n} ${n === 1 ? "copy" : "copies"}`}</button>
               : <a className="btn btn-primary w-full" href="/pricing">{caps.canExport ? `Print more than ${caps.maxCopies} with Pro` : "See plans to print"}</a>}
             {problems > 0 && <p className="text-[13px] text-warn" role="status">{problems} {problems === 1 ? "copy needs" : "copies need"} a look first.</p>}
           </>) : (<>

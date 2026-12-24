@@ -5,7 +5,8 @@ import type { Block, DocSpec } from "@/lib/doc/types";
 import { BLEED_IN, MARGINS, PAGE_SIZES, renderDocHtml } from "@/lib/doc/render-html";
 import { fontFaceCss } from "@/lib/doc/fonts";
 import { measureDocument, type PageBox } from "@/lib/doc/measure";
-import { assetUrl, paint } from "./layout-frame";
+import { assetUrl, fontUrl } from "@/lib/urls";
+import { paint } from "./layout-frame";
 
 const PX = 96;
 const GAP = 28; // matches .doc in the renderer
@@ -114,7 +115,7 @@ export function Canvas({ ref, spec, raw, zoom, selected, marks, guides, onPick, 
 
   return (
     <div ref={scroller} className="dots h-full overflow-auto" data-testid="canvas">
-      <style>{fontFaceCss([spec.theme.headingFont, spec.theme.bodyFont], (f) => `/fonts/${f}`)}</style>
+      <style>{fontFaceCss([spec.theme.headingFont, spec.theme.bodyFont], fontUrl)}</style>
       <div className="mx-auto" style={{ width: natural * scale, height: height * scale }}>
         <div className="relative origin-top-left" style={{ width: natural, height, transform: `scale(${scale})` }}>
           {layout.map((p) => <div key={p.id} className="absolute bg-white" style={{ left: p.x, top: p.y, width: pageW, height: pageH, outline: `${line}px solid var(--color-brand)`, boxShadow: `7px 7px 0 var(--color-brand-100)` }} />)}

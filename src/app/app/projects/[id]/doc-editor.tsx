@@ -202,7 +202,7 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
   const covered = mode === "personalise" && list ? <CopiesGrid spec={spec} list={list} fits={fits} /> : mode === "versions" && versions.picked ? <Compare then={versions.picked.spec} now={spec} title={versionTitle(versions.picked.version)} onChange={replace} /> : null;
 
   return (
-    <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["pdf", "docx"]} caps={caps} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} panel={panel}>
+    <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["pdf", "docx"]} caps={caps} printable={shown} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} panel={panel}>
       {covered}
       <div className={covered ? "hidden" : "flex h-full"}>
         <ol aria-label="Pages" className="hidden w-[128px] shrink-0 space-y-3 overflow-y-auto border-r border-line p-4 lg:block">

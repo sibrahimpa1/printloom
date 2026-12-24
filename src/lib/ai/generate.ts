@@ -8,7 +8,7 @@ import { getBlueprint, buildSheetSpec } from "../sheet/blueprints";
 import type { SheetSpec } from "../sheet/types";
 import { aiDocSchema, type AiDoc, type GenerateParams } from "./schemas";
 import { assembleDoc, sheetTheme } from "./assemble";
-import { demoDocument } from "./demo";
+import { sampleDocument, sampleSpreadsheet, sheetContext } from "./sample";
 import { costUsd } from "./pricing";
 
 export { assembleDoc, sheetTheme };
@@ -55,7 +55,7 @@ ${p.instructions ? `Extra instructions from the creator: ${p.instructions}` : ""
 
 export async function generateDocument(p: GenerateParams): Promise<GenerationResult<DocSpec>> {
   if (!features.aiLive) {
-    return { spec: assembleDoc(demoDocument(p), p), model: "demo", demo: true, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    return { spec: sampleDocument(p), model: "demo", demo: true, inputTokens: 0, outputTokens: 0, costUsd: 0 };
   }
   const model = env.anthropicModel;
   const stream = anthropic().beta.messages.stream({
@@ -94,10 +94,8 @@ export async function generateSpreadsheet(p: GenerateParams): Promise<Generation
   const cat = getCategory(p.category);
   if (!cat?.blueprint) throw new Error(`Unknown spreadsheet category: ${p.category}`);
   const bp = getBlueprint(cat.blueprint);
-  const ctx = { title: p.topic, subtitle: p.niche, currency: p.currency, category: p.category, theme: sheetTheme(p.styleId) };
   if (!features.aiLive) {
-    const content = bp.demo({ niche: p.niche || "Personal", title: p.topic, currency: p.currency });
-    return { spec: buildSheetSpec(bp.id, content, ctx), model: "demo", demo: true, inputTokens: 0, outputTokens: 0, costUsd: 0 };
+    return { spec: sampleSpreadsheet(p), model: "demo", demo: true, inputTokens: 0, outputTokens: 0, costUsd: 0 };
   }
   const model = env.anthropicModel;
   const year = new Date().getFullYear();
@@ -123,7 +121,7 @@ ${p.instructions ? `Extra instructions from the creator: ${p.instructions}` : ""
   if (msg.stop_reason === "max_tokens") throw new UserFacingGenerationError("The spreadsheet was too long to generate in one go. Try a simpler topic.");
   const parsed = (msg as unknown as { parsed_output?: unknown }).parsed_output ?? parseText(msg.content);
   return {
-    spec: buildSheetSpec(bp.id, parsed, ctx),
+    spec: buildSheetSpec(bp.id, parsed, sheetContext(p)),
     model: msg.model ?? model,
     demo: false,
     inputTokens: msg.usage.input_tokens,

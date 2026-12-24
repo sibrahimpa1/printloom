@@ -2,6 +2,8 @@
 
 A studio for printables and spreadsheets: write a brief, get a planner, workbook, invitation or working budget sheet, edit it on the page, check it for print and download it. One design can be printed for a whole customer list.
 
+**[Live demo](https://sibrahimpa1.github.io/printloom/)**
+
 ![The print check, showing a page that runs off the paper](docs/screenshots/check.png)
 
 ## What it does
@@ -43,6 +45,17 @@ No keys are needed. Without them, products are made from built-in sample content
 | `APP_SECRET` | Encryption of stored Google tokens. Required for Google outside localhost |
 
 `.env.example` describes the rest.
+
+### The demo
+
+The live demo is the same app without its server. The editors, checks, fixes, versions and Word and Excel files run in the browser and changes stay there. PDFs go through the browser's print dialog. Briefs become built-in sample text; billing, sign-up, Google Sheets and admin are left out.
+
+```bash
+npm run demo:build   # static files in out/
+npm run demo:check   # uses them in headless Chrome at three widths
+```
+
+`demo/api.ts` answers the editor's API calls. A contract test sends the same requests to it and to the real routes and compares the answers.
 
 ## How it is built
 

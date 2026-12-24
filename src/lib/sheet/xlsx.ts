@@ -30,7 +30,7 @@ export function numFmt(cell: Cell, currency: string): string | undefined {
  * numbers immediately), styles, merges, frozen panes, data validation,
  * conditional formatting and native charts.
  */
-export async function buildXlsx(spec: SheetSpec, opts: { cacheResults?: boolean } = {}): Promise<Buffer> {
+export async function buildXlsx(spec: SheetSpec, opts: { cacheResults?: boolean } = {}): Promise<Uint8Array> {
   const cacheResults = opts.cacheResults ?? true;
   const { values } = evaluateSpec(spec);
   const wb = new ExcelJS.Workbook();
@@ -156,6 +156,5 @@ export async function buildXlsx(spec: SheetSpec, opts: { cacheResults?: boolean 
     }
   }
 
-  const buf = Buffer.from(await wb.xlsx.writeBuffer());
-  return injectCharts(buf, spec, values);
+  return injectCharts(new Uint8Array(await wb.xlsx.writeBuffer()), spec, values);
 }

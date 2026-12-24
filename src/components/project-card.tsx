@@ -10,9 +10,11 @@ import { timeAgo } from "@/lib/time";
 import { DocThumb, SheetThumb } from "./thumbs";
 import { ProjectMenu } from "./project-menu";
 
-const problemsIn = (p: Project) => (p.status !== "ready" || !p.spec ? 0 : p.kind === "document" ? checkWithoutLayout(p.spec as DocSpec).length : checkWorkbook(p.spec as SheetSpec).length);
+export type Product = Pick<Project, "id" | "kind" | "status" | "title" | "categorySlug" | "spec" | "updatedAt">;
 
-export function ProjectCard({ p }: { p: Project }) {
+const problemsIn = (p: Product) => (p.status !== "ready" || !p.spec ? 0 : p.kind === "document" ? checkWithoutLayout(p.spec as DocSpec).length : checkWorkbook(p.spec as SheetSpec).length);
+
+export function ProjectCard({ p }: { p: Product }) {
   const problems = problemsIn(p);
   return (
     <li className="relative">

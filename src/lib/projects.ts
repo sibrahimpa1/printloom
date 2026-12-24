@@ -1,25 +1,17 @@
-import { z } from "zod";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, schema } from "./db";
 import type { User } from "./db/schema";
-import { getCategory } from "./catalog";
-import { generateParamsSchema, type GenerateParams } from "./ai/schemas";
+import { UserFacingError, readBrief } from "./ai/brief";
 import { creditsFor } from "./ai/pricing";
 import { getAccount, reserveCredits } from "./billing/entitlements";
 import { enqueueGeneration } from "./jobs/queue";
 import { logActivity } from "./activity";
 import { allow } from "./rate-limit";
-import { docSpecSchema } from "./doc/types";
-import { sheetSpecSchema } from "./sheet/types";
 
-export class UserFacingError extends Error {}
+export { UserFacingError };
 
 export async function startGeneration(user: User, input: unknown): Promise<string> {
-  const parsed = generateParamsSchema.safeParse(input);
-  if (!parsed.success) throw new UserFacingError("Please check the form: " + parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join(", "));
-  const params: GenerateParams = parsed.data;
-  const cat = getCategory(params.category);
-  if (!cat || cat.kind !== params.kind) throw new UserFacingError("Unknown product category.");
+  const { params, category: cat } = readBrief(input);
   const [catRow] = await db.select().from(schema.categories).where(eq(schema.categories.slug, cat.slug));
   if (catRow && !catRow.enabled) throw new UserFacingError("This category is currently unavailable.");
   const account = await getAccount(user);
@@ -50,11 +42,4 @@ export async function getOwnedProject(user: Pick<User, "id" | "role">, id: strin
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [p] = await db.select().from(schema.projects).where(and(eq(schema.projects.id, id), eq(schema.projects.userId, user.id), isNull(schema.projects.deletedAt)));
   return p ?? null;
-}
-
-/** Editor position ("continue where you left off"). Bounded, because it is stored as sent. */
-export const editorStateSchema = z.record(z.string().max(30), z.union([z.string().max(100), z.number(), z.boolean(), z.null()])).refine((o) => Object.keys(o).length <= 12);
-
-export function validateSpec(kind: "document" | "spreadsheet", spec: unknown) {
-  return kind === "document" ? docSpecSchema.parse(spec) : sheetSpecSchema.parse(spec);
 }

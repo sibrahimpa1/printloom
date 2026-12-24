@@ -72,7 +72,7 @@ export async function disconnectGoogle(userId: string) {
 export class GoogleNotConnectedError extends Error {}
 
 /** Upload an .xlsx and let Drive convert it into a Google Sheet. Returns its URL. */
-export async function uploadAsGoogleSheet(userId: string, name: string, xlsx: Buffer): Promise<string> {
+export async function uploadAsGoogleSheet(userId: string, name: string, xlsx: Uint8Array): Promise<string> {
   const acc = await googleAccount(userId);
   if (!acc) throw new GoogleNotConnectedError("Connect your Google account first.");
   let access: string;
