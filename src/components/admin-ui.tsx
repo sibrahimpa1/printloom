@@ -1,43 +1,38 @@
-export function Kpi({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
+export function Figures({ items }: { items: { label: string; value: React.ReactNode; hint?: string }[] }) {
   return (
-    <div className="card p-5">
-      <p className="text-xs font-semibold uppercase tracking-wider text-muted">{label}</p>
-      <p className="display mt-1 text-3xl font-semibold">{value}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-    </div>
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-5 border-y-[1.5px] border-brand py-5 lg:grid-cols-4">
+      {items.map((i) => <div key={i.label}><dt className="text-[13px] font-semibold text-muted">{i.label}</dt><dd className="text-2xl font-semibold tabular-nums">{i.value}</dd>{i.hint && <dd className="text-[13px] text-muted">{i.hint}</dd>}</div>)}
+    </dl>
   );
 }
 
-export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
+export function PageTitle({ title, children }: { title: string; children?: React.ReactNode }) {
+  return <div className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="title min-w-0 break-words">{title}</h1>{children}</div>;
+}
+
+export function Section({ title, link, children }: { title: string; link?: React.ReactNode; children: React.ReactNode }) {
+  return <section className="mt-9 min-w-0"><div className="mb-1 flex items-baseline justify-between gap-4"><h2 className="subtitle">{title}</h2>{link}</div><div className="overflow-x-auto">{children}</div></section>;
+}
+
+/** Bars for the last thirty days. The table behind it is what a screen reader gets. */
+export function BarSeries({ title, data, format = String }: { title: string; data: { label: string; value: number }[]; format?: (n: number) => string }) {
+  const max = Math.max(0, ...data.map((d) => d.value));
+  if (!max) return <p className="py-2 text-muted">Nothing in the last 30 days.</p>;
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="display text-3xl font-semibold">{title}</h1>
-        {sub && <p className="text-muted">{sub}</p>}
+    <figure>
+      <div className="flex h-36 items-end gap-[3px] border-b-[1.5px] border-brand" aria-hidden>
+        {data.map((d) => <span key={d.label} title={`${d.label}: ${format(d.value)}`} className="flex h-full flex-1 items-end hover:bg-brand-50"><span className="block w-full bg-brand" style={{ height: `${max ? (d.value / max) * 100 : 0}%` }} /></span>)}
       </div>
-      {children}
-    </div>
-  );
-}
-
-/** Simple bar chart for admin trends (no chart library needed). */
-export function BarSeries({ data, format = (n) => String(n), color = "#5b4bdb" }: { data: { label: string; value: number }[]; format?: (n: number) => string; color?: string }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
-  return (
-    <div className="flex h-40 items-end gap-1" role="img" aria-label="Bar chart">
-      {data.map((d) => (
-        <div key={d.label} className="group relative flex h-full flex-1 flex-col items-center justify-end">
-          <div className="w-full rounded-t" style={{ height: `${(d.value / max) * 100}%`, minHeight: d.value ? 3 : 1, background: d.value ? color : "#e7e3dc" }} />
-          <span className="pointer-events-none absolute -top-6 z-10 hidden whitespace-nowrap rounded bg-ink px-1.5 py-0.5 text-[10px] text-white group-hover:block">{d.label}: {format(d.value)}</span>
-        </div>
-      ))}
-    </div>
+      <figcaption className="mt-1 flex justify-between text-[13px] tabular-nums text-muted" aria-hidden><span>{data[0]?.label}</span><span>Most in a day: {format(max)}</span><span>{data.at(-1)?.label}</span></figcaption>
+      <table className="sr-only"><caption>{title}</caption><tbody>{data.map((d) => <tr key={d.label}><th scope="row">{d.label}</th><td>{format(d.value)}</td></tr>)}</tbody></table>
+    </figure>
   );
 }
 
 export const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 1 ? 4 : 2 })}`;
 
-export function StatusChip({ status }: { status: string }) {
-  const cls = ["active", "trialing", "succeeded", "ready"].includes(status) ? "bg-mint-50 text-mint" : ["past_due", "pending", "queued", "generating"].includes(status) ? "bg-[#fff6e0] text-amber" : "bg-coral-50 text-[#b4462b]";
-  return <span className={`chip ${cls}`}>{status}</span>;
+const WORDS: Record<string, string> = { past_due: "Past due", succeeded: "Done", ready: "Ready", queued: "Queued", generating: "In progress" };
+export function Status({ status }: { status: string }) {
+  const bad = ["failed", "unpaid", "incomplete_expired"].includes(status), warn = ["past_due", "incomplete"].includes(status);
+  return <span className={`tag ${bad ? "tag-alert" : warn ? "tag-warn" : ""}`}>{WORDS[status] ?? status[0].toUpperCase() + status.slice(1)}</span>;
 }

@@ -2,40 +2,37 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { formatPrice } from "@/lib/billing/plans";
-import { PageTitle, StatusChip } from "@/components/admin-ui";
+import { date } from "@/lib/time";
+import { Choices } from "@/components/choices";
+import { PageTitle, Status } from "@/components/admin-ui";
 
-export const metadata = { title: "Subscriptions · Admin" };
+export const metadata = { title: "Subscriptions" };
 
 export default async function Subscriptions({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  const { status } = await searchParams;
-  const rows = await db.select({ s: schema.subscriptions, email: schema.users.email }).from(schema.subscriptions).innerJoin(schema.users, eq(schema.users.id, schema.subscriptions.userId)).where(status ? eq(schema.subscriptions.status, status) : undefined).orderBy(desc(schema.subscriptions.updatedAt)).limit(200);
+  const { status = "" } = await searchParams;
+  const s = schema.subscriptions;
+  const rows = await db.select({ s, email: schema.users.email }).from(s).innerJoin(schema.users, eq(schema.users.id, s.userId)).where(status ? eq(s.status, status) : undefined).orderBy(desc(s.updatedAt)).limit(200);
   return (
     <>
-      <PageTitle title="Subscriptions" sub="Synced from Stripe webhooks (or demo billing).">
-        <div className="flex gap-1 rounded-full border border-line bg-white p-1 text-sm font-semibold">
-          {["", "active", "past_due", "canceled"].map((s) => <Link key={s} href={s ? `?status=${s}` : "?"} className={`rounded-full px-3 py-1 ${(status ?? "") === s ? "bg-ink text-white" : "text-ink-2"}`}>{s || "All"}</Link>)}
-        </div>
-      </PageTitle>
-      <div className="card overflow-x-auto">
+      <PageTitle title="Subscriptions"><Choices label="Status" value={status} options={[["", "All"], ["active", "Active"], ["past_due", "Past due"], ["canceled", "Cancelled"]].map(([value, label]) => ({ value, label, href: value ? `?status=${value}` : "?" }))} /></PageTitle>
+      <div className="overflow-x-auto">
         <table className="table-clean">
-          <thead><tr><th>Customer</th><th>Plan</th><th>Price</th><th>Status</th><th>Period end</th><th>Renews?</th><th>Source</th><th>ID</th></tr></thead>
+          <thead><tr><th>Customer</th><th>Plan</th><th>Price</th><th>Status</th><th>Next</th><th>Paid through</th></tr></thead>
           <tbody>
-            {rows.map(({ s, email }) => (
-              <tr key={s.id}>
-                <td><Link className="font-semibold hover:text-brand" href={`/admin/customers/${s.userId}`}>{email}</Link></td>
-                <td className="capitalize">{s.plan} · {s.interval}ly</td>
-                <td>{formatPrice(s.amountCents)}</td>
-                <td><StatusChip status={s.status} /></td>
-                <td>{s.currentPeriodEnd.toLocaleDateString("en-US", { dateStyle: "medium" })}</td>
-                <td>{s.cancelAtPeriodEnd ? "Cancels" : "Yes"}</td>
-                <td>{s.demo ? "demo" : "Stripe"}</td>
-                <td className="font-mono text-xs text-muted">{s.id.slice(0, 24)}</td>
+            {rows.map(({ s: x, email }) => (
+              <tr key={x.id}>
+                <td><Link className="font-semibold hover:underline" href={`/admin/customers/${x.userId}`}>{email}</Link></td>
+                <td className="capitalize">{x.plan}</td>
+                <td>{formatPrice(x.amountCents)} a {x.interval}</td>
+                <td><Status status={x.status} /></td>
+                <td className="whitespace-nowrap">{x.cancelAtPeriodEnd || x.status === "canceled" ? "Ends" : "Renews"} {date(x.currentPeriodEnd)}</td>
+                <td>{x.demo ? "Simulated" : "Stripe"}</td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={8} className="text-center text-muted">No subscriptions yet.</td></tr>}
           </tbody>
         </table>
       </div>
+      {!rows.length && <p className="mt-4 text-muted">None yet.</p>}
     </>
   );
 }

@@ -1,58 +1,60 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
-import { ArrowRight, Plus, Sparkles } from "lucide-react";
+import { and, count, desc, eq, ilike, isNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { requireUser } from "@/lib/auth/session";
-import { getAccount } from "@/lib/billing/entitlements";
-import { ProjectCard, timeAgo } from "@/components/project-card";
-import { DocThumb, SheetThumb } from "@/components/thumbs";
-import { getCategory } from "@/lib/catalog";
-import type { DocSpec } from "@/lib/doc/types";
-import type { SheetSpec } from "@/lib/sheet/types";
+import { contains } from "@/lib/http";
+import { Choices } from "@/components/choices";
+import { ProjectCard } from "@/components/project-card";
+import { UndoDelete } from "@/components/project-menu";
 
-export const metadata = { title: "Dashboard" };
+export const metadata = { title: "Products" };
+const PER_PAGE = 24;
 
-export default async function Dashboard() {
+export default async function Products({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; page?: string }> }) {
   const user = await requireUser();
-  const acc = await getAccount(user);
-  const projects = await db.select().from(schema.projects).where(eq(schema.projects.userId, user.id)).orderBy(desc(schema.projects.updatedAt)).limit(24);
-  // "Continue where you left off": the project opened most recently in the editor.
-  const last = [...projects].filter((p) => p.lastOpenedAt && p.status === "ready").sort((a, b) => b.lastOpenedAt!.getTime() - a.lastOpenedAt!.getTime())[0];
+  const { q = "", kind: k, page: at } = await searchParams;
+  const kind = k === "document" || k === "spreadsheet" ? k : "";
+  const page = Math.max(1, Math.trunc(Number(at)) || 1);
+  const t = schema.projects;
+  const mine = and(eq(t.userId, user.id), isNull(t.deletedAt));
+  const where = and(mine, kind ? eq(t.kind, kind) : undefined, q ? ilike(t.title, contains(q)) : undefined);
+  const [[{ total }], [{ all }], rows] = await Promise.all([
+    db.select({ total: count() }).from(t).where(where),
+    db.select({ all: count() }).from(t).where(mine),
+    db.select().from(t).where(where).orderBy(desc(t.updatedAt)).limit(PER_PAGE).offset((page - 1) * PER_PAGE),
+  ]);
+  const link = (over: { kind?: string; page?: number }) => {
+    const s = new URLSearchParams();
+    if (q) s.set("q", q);
+    if (over.kind ?? kind) s.set("kind", over.kind ?? kind);
+    if (over.page && over.page > 1) s.set("page", String(over.page));
+    return `/app${s.size ? `?${s}` : ""}`;
+  };
   return (
-    <div className="mx-auto max-w-6xl px-5 py-8 md:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="display text-3xl font-semibold">Hi{user.name ? `, ${user.name.split(" ")[0]}` : ""} 👋</h1>
-          <p className="text-muted">You have <b className="text-ink">{acc.creditsLeft}</b> AI credit{acc.creditsLeft === 1 ? "" : "s"} left this month.</p>
-        </div>
-        <Link href="/app/new" className="btn btn-primary"><Plus size={16} /> New product</Link>
+    <>
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <h1 className="title mr-auto">Products</h1>
+        {all > 0 && (<>
+          <form className="flex"><input type="search" name="q" defaultValue={q} aria-label="Search products" placeholder="Search" className="input !w-44" />{kind && <input type="hidden" name="kind" value={kind} />}</form>
+          <Choices label="Kind" value={kind} options={[["", "All"], ["document", "Documents"], ["spreadsheet", "Spreadsheets"]].map(([value, label]) => ({ value, label, href: link({ kind: value }) }))} />
+        </>)}
+        <Link href="/app/new" className="btn btn-primary">New product</Link>
       </div>
-
-      {last && (
-        <Link href={`/app/projects/${last.id}`} className="card mt-8 flex flex-col gap-6 overflow-hidden bg-gradient-to-r from-white to-brand-50 p-6 transition hover:shadow-lg sm:flex-row sm:items-center">
-          <div className="shrink-0">{last.kind === "document" ? <DocThumb spec={last.spec as DocSpec} width={110} /> : <SheetThumb spec={last.spec as SheetSpec} width={150} />}</div>
-          <div className="flex-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-brand">Continue where you left off</p>
-            <p className="display mt-1 text-2xl font-semibold">{last.title}</p>
-            <p className="text-sm text-muted">{getCategory(last.categorySlug)?.name} · last opened {timeAgo(last.lastOpenedAt!)} · all changes saved</p>
-          </div>
-          <span className="btn btn-dark">Resume editing <ArrowRight size={16} /></span>
-        </Link>
-      )}
-
-      <h2 className="mb-4 mt-10 text-lg font-semibold">Your products</h2>
-      {projects.length ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {projects.map((p) => <ProjectCard key={p.id} p={p} />)}
-        </div>
+      {rows.length ? (
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-[repeat(auto-fill,minmax(196px,1fr))] sm:gap-x-8">{rows.map((p) => <ProjectCard key={p.id} p={p} />)}</ul>
+      ) : all ? (
+        <p>Nothing matches. <Link className="link" href="/app">Show everything</Link></p>
       ) : (
-        <div className="card flex flex-col items-center gap-3 p-12 text-center">
-          <Sparkles className="text-brand" />
-          <p className="text-lg font-semibold">Create your first product</p>
-          <p className="max-w-md text-sm text-muted">Generate a planner, e-book or spreadsheet with AI, or start from a ready-made template.</p>
-          <div className="mt-2 flex gap-2"><Link href="/app/new" className="btn btn-primary">Generate with AI</Link><Link href="/app/templates" className="btn btn-outline">Browse templates</Link></div>
+        <div className="sheet dots grid max-w-xl place-items-center p-12"><div className="bg-white p-6 text-center"><p className="mb-4 font-display text-xl">No products yet</p><Link href="/app/templates" className="btn btn-outline">Start from a template</Link></div></div>
+      )}
+      {total > PER_PAGE && (
+        <div className="mt-10 flex items-center gap-3 tabular-nums">
+          {page > 1 && <Link className="btn btn-outline btn-sm" href={link({ page: page - 1 })}>Newer</Link>}
+          {page} of {Math.ceil(total / PER_PAGE)}
+          {page * PER_PAGE < total && <Link className="btn btn-outline btn-sm" href={link({ page: page + 1 })}>Older</Link>}
         </div>
       )}
-    </div>
+      <UndoDelete />
+    </>
   );
 }

@@ -1,28 +1,21 @@
-import { Crown } from "lucide-react";
 import type { Template } from "@/lib/db/schema";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
-import { DocThumb, SheetThumb } from "./thumbs";
+import { withSamples } from "@/lib/doc/text";
 import { getCategory } from "@/lib/catalog";
+import { DocThumb, SheetThumb } from "./thumbs";
 
-export function TemplateGrid({ templates, action, locked }: { templates: Template[]; action: (t: Template) => React.ReactNode; locked?: (t: Template) => boolean }) {
+export function TemplateGrid({ templates, action }: { templates: Template[]; action: (t: Template) => React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-[repeat(auto-fill,minmax(196px,1fr))] sm:gap-x-8">
       {templates.map((t) => (
-        <div key={t.id} className="card flex flex-col overflow-hidden">
-          <div className="relative flex h-64 items-center justify-center bg-[#f3f0ea]">
-            {t.kind === "document" ? <DocThumb spec={t.spec as DocSpec} width={165} /> : <SheetThumb spec={t.spec as SheetSpec} width={200} />}
-            {t.premium && <span className="chip absolute right-3 top-3 bg-ink text-white"><Crown size={11} className="text-coral" /> Premium</span>}
-          </div>
-          <div className="flex flex-1 flex-col gap-1 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">{getCategory(t.categorySlug)?.name ?? t.categorySlug}</p>
-            <p className="font-semibold">{t.title}</p>
-            <p className="flex-1 text-sm text-muted">{t.description}</p>
-            <div className="mt-3">{action(t)}</div>
-            {locked?.(t) && <p className="mt-1 text-[11px] text-muted">Requires Creator or Pro.</p>}
-          </div>
-        </div>
+        <li key={t.id}>
+          <div className="flex h-[232px] items-end max-sm:[zoom:.92]">{t.kind === "document" ? <DocThumb spec={withSamples(t.spec as DocSpec)} width={168} /> : <SheetThumb spec={t.spec as SheetSpec} width={176} />}</div>
+          <h2 className="mt-4 truncate font-semibold">{t.title}</h2>
+          <p className="mb-2 text-[13px] text-muted">{getCategory(t.categorySlug)?.name ?? t.categorySlug}{t.premium && ", premium"}</p>
+          {action(t)}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

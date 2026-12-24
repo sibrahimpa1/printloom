@@ -1,13 +1,19 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Plus } from "lucide-react";
-import type { Cell, Chart, Sheet, SheetSpec } from "@/lib/sheet/types";
+import { ChartColumn, History, ListChecks, Plus, Table2 } from "lucide-react";
+import type { Cell, Sheet, SheetSpec } from "@/lib/sheet/types";
 import { addr, colName, parseRange } from "@/lib/sheet/types";
 import { evaluateSpec, isErrorValue, type CellValue } from "@/lib/sheet/evaluate";
-import { useProjectState } from "./use-project-state";
-import { EditorToolbar, type Capabilities } from "./toolbar";
+import { applySheetFix, checkWorkbook, fixAllSheets, type SheetIssue } from "@/lib/sheet/check";
+import { diffSheets, mergeSheets } from "@/lib/sheet/diff";
 import { seriesPalette } from "@/lib/sheet/palette";
+import { useProjectState } from "./use-project-state";
+import { EditorFrame, type Capabilities, type Mode } from "./editor-frame";
+import { IssueList } from "./issues";
+import { MiniChart } from "./mini-chart";
+import { useVersions, versionTitle, VersionsPanel } from "./versions";
+import { Choice } from "./ui";
 
 const SYMBOL: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CAD: "CA$", AUD: "A$", BAM: "KM ", CHF: "CHF ", JPY: "¥", INR: "₹" };
 
@@ -31,25 +37,33 @@ function inRange(ref: string, col: number, row: number) {
   return col >= from.col && col <= to.col && row >= from.row && row <= to.row;
 }
 
-interface EditorState { sheet?: number; cell?: string }
+type ModeId = "edit" | "charts" | "check" | "versions";
+const MODES: ModeId[] = ["edit", "charts", "check", "versions"];
+interface EditorState { sheet?: number; cell?: string; mode?: string }
+const FORMATS: [string, string][] = [["text", "Text"], ["number", "Number"], ["integer", "Whole number"], ["plain", "Plain number"], ["currency", "Currency"], ["percent", "Percent"], ["date", "Date"]];
+const STYLES: [string, string][] = [["", "Plain"], ["input", "Input"], ["label", "Label"], ["header", "Heading"], ["calc", "Result"], ["total", "Total"], ["title", "Title"], ["subtitle", "Subtitle"], ["section", "Section"], ["note", "Note"], ["kpi", "Key figure"], ["kpiLabel", "Key figure label"]];
 
 export function SheetEditor({ projectId, initial, version, editorState, caps }: { projectId: string; initial: SheetSpec; version: number; editorState: EditorState | null; caps: Capabilities }) {
-  const { spec, setSpec, status, undo, redo, canUndo, canRedo, save, saveEditorState } = useProjectState<SheetSpec>(projectId, initial, version);
+  const { spec, setSpec, replace, save, saveEditorState, ...rest } = useProjectState<SheetSpec>(projectId, initial, version, mergeSheets);
+  const [mode, setMode] = useState<ModeId>(MODES.find((m) => m !== "versions" && m === editorState?.mode) ?? "edit");
   const [si, setSi] = useState(Math.min(editorState?.sheet ?? 0, initial.sheets.length - 1));
   const [sel, setSel] = useState<{ col: number; row: number }>(() => {
     try { return editorState?.cell ? parseRange(editorState.cell).from : { col: 0, row: 0 }; } catch { return { col: 0, row: 0 }; }
   });
   const [draft, setDraft] = useState<string | null>(null);
-  const deferred = useDeferredValue(spec);
-  const values = useMemo(() => evaluateSpec(deferred).values, [deferred]);
-  const sheet = spec.sheets[si];
-  const cell = sheet.rows[sel.row]?.[sel.col] ?? null;
+  const versions = useVersions<SheetSpec>(projectId, mode === "versions", save);
   const gridRef = useRef<HTMLDivElement>(null);
+  const deferred = useDeferredValue(spec);
+  const evaluated = useMemo(() => evaluateSpec(deferred), [deferred]);
+  const values = evaluated.values;
+  const issues = useMemo(() => checkWorkbook(deferred, evaluated), [deferred, evaluated]);
+  const sheet = spec.sheets[si] ?? spec.sheets[0];
+  const cell = sheet.rows[sel.row]?.[sel.col] ?? null;
 
   useEffect(() => {
-    const t = setTimeout(() => saveEditorState({ sheet: si, cell: addr(sel.col, sel.row) }), 800);
+    const t = setTimeout(() => saveEditorState({ sheet: si, cell: addr(sel.col, sel.row), mode }), 800);
     return () => clearTimeout(t);
-  }, [si, sel, saveEditorState]);
+  }, [si, sel, mode, saveEditorState]);
 
   const raw = cell?.f ? `=${cell.f}` : cell?.v === null || cell?.v === undefined ? "" : String(cell.v);
   const listFor = (col: number, row: number) => sheet.validations.find((v) => v.kind === "list" && inRange(v.ref, col, row));
@@ -89,7 +103,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
     else if (e.key === "ArrowLeft") go(-1, 0);
     else if (e.key === "ArrowRight" || e.key === "Tab") go(1, 0);
     else if (e.key === "Enter") { e.preventDefault(); setDraft(raw); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }
-    else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); if (!cell?.f || confirm("Delete this formula?")) writeCell(sel.col, sel.row, ""); }
+    else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); writeCell(sel.col, sel.row, ""); }
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
       // Start typing straight into the cell: clear and focus the formula bar synchronously,
       // so this keystroke (and any fast follow-ups) land in the input.
@@ -105,54 +119,96 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
   const list = listFor(sel.col, sel.row);
   const listOptions = list?.list ?? (list?.listRef ? resolveList(list.listRef, spec, values) : []);
 
-  return (
-    <div className="flex h-screen flex-col bg-[#f1eee8]">
-      <EditorToolbar projectId={projectId} title={spec.title} onTitle={(t) => setSpec((s) => ({ ...s, title: t }))} status={status} undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} kind="spreadsheet" caps={caps} beforeExport={() => save()} />
-      {/* Formula bar */}
-      <div className="flex items-center gap-2 border-b border-line bg-white px-3 py-2">
-        <span className="w-14 rounded-md bg-[#f6f3ee] px-2 py-1 text-center font-mono text-xs font-semibold" data-testid="cell-address">{addr(sel.col, sel.row)}</span>
-        <span className="font-serif text-sm italic text-muted">fx</span>
-        <input
-          id="pl-cell-input"
-          className="input flex-1 font-mono text-[13px]"
-          value={draft ?? raw}
-          placeholder="Type a value, or a formula starting with ="
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") { commit(); setSel((s) => ({ ...s, row: Math.min(sheet.rows.length - 1, s.row + 1) })); gridRef.current?.focus(); }
-            if (e.key === "Escape") { setDraft(null); gridRef.current?.focus(); }
-          }}
-          data-testid="formula-bar"
-        />
-        {listOptions.length > 0 && (
-          <select className="input w-44" value={typeof cellValue === "string" ? cellValue : ""} onChange={(e) => writeCell(sel.col, sel.row, e.target.value)}>
-            <option value="">— choose —</option>
-            {listOptions.map((o) => <option key={o}>{o}</option>)}
-          </select>
-        )}
-        <select className="input w-32" value={cell?.fmt ?? "text"} onChange={(e) => updateSheet((s) => ({ ...s, rows: s.rows.map((r, ri) => r.map((c, ci) => (ri === sel.row && ci === sel.col ? { ...(c ?? {}), fmt: e.target.value as Cell["fmt"] } : c))) }))} aria-label="Number format">
-          {["text", "number", "integer", "currency", "percent", "date"].map((f) => <option key={f} value={f}>{f[0].toUpperCase() + f.slice(1)}</option>)}
-        </select>
-        <select className="input w-32" value={cell?.s ?? ""} onChange={(e) => updateSheet((s) => ({ ...s, rows: s.rows.map((r, ri) => r.map((c, ci) => (ri === sel.row && ci === sel.col ? { ...(c ?? {}), s: (e.target.value || undefined) as Cell["s"] } : c))) }))} aria-label="Cell style">
-          <option value="">Plain</option>
-          {["input", "label", "header", "calc", "total", "title", "section", "note", "kpi", "kpiLabel"].map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-      </div>
+  const flagged = new Set(mode === "check" ? issues.filter((i) => i.sheet === si).map((i) => `${i.col}:${i.row}`) : []);
+  const patchCell = (patch: Partial<Cell>) => updateSheet((s) => ({ ...s, rows: s.rows.map((r, ri) => (ri !== sel.row ? r : r.map((c, ci) => (ci === sel.col ? { ...(c ?? {}), ...patch } : c)))) }));
+  const goTo = (sheet: number, col: number, row: number) => {
+    setSi(sheet);
+    setSel({ col, row });
+    setTimeout(() => document.getElementById(`cell-${row}-${col}`)?.scrollIntoView({ block: "center", inline: "center" }), 60);
+  };
+  const restore = async () => {
+    const { picked } = versions;
+    if (picked && (await versions.name(`Before restoring ${versionTitle(picked.version)}`.slice(0, 80)))) replace(picked.spec);
+  };
+  const diff = useMemo(() => (versions.picked ? diffSheets(versions.picked.spec, spec) : null), [versions.picked, spec]);
+  const modes: Mode<ModeId>[] = [
+    { id: "edit", label: "Edit", icon: Table2 },
+    { id: "charts", label: "Charts", icon: ChartColumn },
+    { id: "check", label: "Check", icon: ListChecks, count: issues.length },
+    { id: "versions", label: "Versions", icon: History },
+  ];
 
-      <div className="flex min-h-0 flex-1">
-        <div ref={gridRef} tabIndex={0} onKeyDown={onKey} className="min-w-0 flex-1 overflow-auto bg-white outline-none" data-testid="sheet-grid">
-          <table className="border-separate border-spacing-0 text-[12.5px]">
+  const panel = mode === "edit" ? (
+    <div className="space-y-4">
+      <h2 className="subtitle" data-testid="cell-address">{addr(sel.col, sel.row)}</h2>
+      <Choice label="Format" value={cell?.fmt ?? "text"} options={FORMATS} onChoose={(fmt) => patchCell({ fmt: fmt as Cell["fmt"] })} />
+      <Choice label="Style" value={cell?.s ?? ""} options={STYLES} onChoose={(s) => patchCell({ s: (s || undefined) as Cell["s"] })} />
+      <h2 className="subtitle border-t border-line pt-4">Workbook</h2>
+      <Choice label="Currency" value={spec.currency} options={Object.keys(SYMBOL).map((c) => [c, c])} onChoose={(currency) => setSpec((s) => ({ ...s, currency }))} />
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {([["primary", "Headings"], ["accent", "Accent"], ["surface", "Tint"]] as const).map(([k, label]) => <label key={k} className="flex items-center gap-1.5 text-[13px]"><input type="color" value={spec.theme[k]} onChange={(e) => setSpec((s) => ({ ...s, theme: { ...s.theme, [k]: e.target.value } }))} className="h-7 w-8 cursor-pointer border border-line bg-white p-0.5" />{label}</label>)}
+      </div>
+    </div>
+  ) : mode === "charts" ? (
+    sheet.charts.length ? <>{sheet.charts.map((ch, i) => <MiniChart key={i} chart={ch} values={vals} palette={seriesPalette(spec.theme)} />)}</> : <p className="text-muted">No charts on this sheet.</p>
+  ) : mode === "check" ? (
+    <IssueList<SheetIssue> issues={issues} onShow={(i) => goTo(i.sheet, i.col, i.row)} onFix={(i) => replace(applySheetFix(spec, i))} onFixAll={() => replace(fixAllSheets(spec).spec)} busy={false} clear="Formulas add up" />
+  ) : (
+    <VersionsPanel v={versions} onRestore={restore} />
+  );
+
+  const tools = (
+    <div className="flex shrink-0 items-center gap-2 px-3 pb-2">
+      <input
+        id="pl-cell-input"
+        aria-label={`Content of ${addr(sel.col, sel.row)}`}
+        className="input flex-1"
+        value={draft ?? raw}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { commit(); setSel((s) => ({ ...s, row: Math.min(sheet.rows.length - 1, s.row + 1) })); gridRef.current?.focus(); }
+          if (e.key === "Escape") { setDraft(null); gridRef.current?.focus(); }
+        }}
+        data-testid="formula-bar"
+      />
+      {listOptions.length > 0 && (
+        <select className="input !w-40" aria-label="Pick from the list" value={typeof cellValue === "string" ? cellValue : ""} onChange={(e) => writeCell(sel.col, sel.row, e.target.value)}>
+          <option value="">None</option>
+          {listOptions.map((o) => <option key={o}>{o}</option>)}
+        </select>
+      )}
+    </div>
+  );
+
+  return (
+    <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["xlsx"]} caps={caps} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} tools={tools} panel={panel}>
+      {mode === "versions" && versions.picked && diff ? (
+        <div className="h-full overflow-y-auto p-5" data-testid="compare">
+          {diff.count ? (<>
+            {diff.notes.map((n) => <p key={n}>{n}</p>)}
+            {diff.cells.length > 0 && (
+              <table className="table-clean">
+                <thead><tr><th>Cell</th><th>{versionTitle(versions.picked.version)}</th><th>Now</th></tr></thead>
+                <tbody>{diff.cells.slice(0, 200).map((c) => <tr key={c.sheet + c.address}><td className="whitespace-nowrap">{c.sheet} {c.address}</td><td className="break-all text-muted">{c.before}</td><td className="break-all">{c.after}</td></tr>)}</tbody>
+              </table>
+            )}
+          </>) : <p className="font-display text-xl">Same as now</p>}
+        </div>
+      ) : (
+      <div className="flex h-full flex-col">
+        <div ref={gridRef} tabIndex={0} onKeyDown={onKey} aria-label={`${sheet.name}, ${addr(sel.col, sel.row)}`} role="group" className="min-h-0 flex-1 overflow-auto focus-visible:-outline-offset-2" data-testid="sheet-grid">
+          <table className="border-separate border-spacing-0 text-[13px]">
             <thead className="sticky top-0 z-10">
               <tr>
-                <th className="sticky left-0 z-20 w-10 border-b border-r border-line bg-[#f6f3ee]" />
-                {sheet.colWidths.map((w, c) => <th key={c} className={`border-b border-r border-line bg-[#f6f3ee] px-1 py-1 text-[11px] font-semibold ${c === sel.col ? "text-brand" : "text-muted"}`} style={{ minWidth: Math.max(36, w * 7.2), maxWidth: Math.max(36, w * 7.2) }}>{colName(c)}</th>)}
+                <th className="sticky left-0 z-20 w-10 border-b border-r border-line bg-brand-50" />
+                {sheet.colWidths.map((w, c) => <th key={c} className={`border-b border-r border-line bg-brand-50 px-1 py-1 text-xs font-semibold ${c === sel.col ? "!bg-brand text-white" : "text-muted"}`} style={{ minWidth: Math.max(36, w * 7.2), maxWidth: Math.max(36, w * 7.2) }}>{colName(c)}</th>)}
               </tr>
             </thead>
             <tbody>
               {sheet.rows.map((r, ri) => (
                 <tr key={ri}>
-                  <td className={`sticky left-0 z-[5] border-b border-r border-line bg-[#f6f3ee] px-1 text-center text-[11px] font-semibold ${ri === sel.row ? "text-brand" : "text-muted"}`}>{ri + 1}</td>
+                  <td className={`sticky left-0 z-[5] border-b border-r border-line bg-brand-50 px-1 text-center text-xs font-semibold ${ri === sel.row ? "!bg-brand text-white" : "text-muted"}`}>{ri + 1}</td>
                   {sheet.colWidths.map((w, ci) => {
                     const c = r[ci] ?? null;
                     const v = vals[ri]?.[ci] ?? null;
@@ -165,23 +221,23 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
                     if (s === "section") Object.assign(style, { color: spec.theme.primary, fontWeight: 700 });
                     if (s === "total") Object.assign(style, { background: spec.theme.surface, fontWeight: 700, borderTop: `2px solid ${spec.theme.primary}` });
                     if (s === "kpi") Object.assign(style, { color: spec.theme.primary, fontWeight: 700, fontSize: 16, background: `${spec.theme.accent}22` });
-                    if (s === "kpiLabel") Object.assign(style, { color: "#6b7280", fontSize: 10, fontWeight: 700, background: `${spec.theme.accent}22` });
+                    if (s === "kpiLabel") Object.assign(style, { color: "#5b6070", fontSize: 12, fontWeight: 600, background: `${spec.theme.accent}22` });
                     if (s === "input") Object.assign(style, { color: "#1d4ed8", background: `${spec.theme.surface}88` });
                     if (s === "label") Object.assign(style, { fontWeight: 600 });
-                    if (s === "note" || s === "subtitle") Object.assign(style, { color: "#6b7280", fontStyle: "italic" });
-                    if (typeof v === "number" && v < 0) style.color = "#dc2626";
+                    if (s === "note" || s === "subtitle") Object.assign(style, { color: "#5b6070", fontStyle: "italic" });
+                    if (typeof v === "number" && v < 0) style.color = "#b3261e";
                     const isNum = typeof v === "number";
                     return (
                       <td
                         key={ci}
+                        id={`cell-${ri}-${ci}`}
                         onClick={() => { commit(); setSel({ col: ci, row: ri }); }}
                         onDoubleClick={() => { setSel({ col: ci, row: ri }); setDraft(c?.f ? `=${c.f}` : c?.v == null ? "" : String(c.v)); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }}
                         title={c?.f ? `=${c.f}` : undefined}
-                        className={`h-7 truncate whitespace-nowrap border-b border-r border-[#efece6] px-1.5 ${isNum ? "text-right tabular-nums" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-brand" : ""} ${err ? "text-[#dc2626]" : ""}`}
+                        className={`h-7 ${typeof v === "string" && !r[ci + 1] ? "" : "truncate"} whitespace-nowrap border-b border-r border-[#ebe5f7] px-1.5 ${isNum ? "text-right tabular-nums" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-brand" : ""} ${err ? "text-alert" : ""} ${flagged.has(`${ci}:${ri}`) ? "flag" : ""}`}
                         style={style}
                       >
                         {display(v, c, spec.currency)}
-                        {c?.f && !s?.startsWith("kpi") && s !== "header" && <span className="ml-0.5 align-super text-[8px] text-mint">ƒ</span>}
                       </td>
                     );
                   })}
@@ -189,36 +245,15 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
               ))}
             </tbody>
           </table>
-          <button className="btn btn-ghost btn-sm m-2" onClick={() => updateSheet((s) => ({ ...s, rows: [...s.rows, Array(s.colWidths.length).fill(null)] }))}><Plus size={14} /> Add row</button>
+          <button type="button" className="btn btn-outline btn-sm m-2" onClick={() => updateSheet((s) => ({ ...s, rows: [...s.rows, Array(s.colWidths.length).fill(null)] }))}><Plus size={15} aria-hidden />Row</button>
         </div>
 
-        <aside className="hidden w-80 shrink-0 flex-col overflow-y-auto border-l border-line bg-[#faf8f4] p-4 xl:flex">
-          <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted"><BarChart3 size={14} /> Charts on this sheet</p>
-          {sheet.charts.length ? sheet.charts.map((ch, i) => <MiniChart key={i} chart={ch} values={vals} palette={seriesPalette(spec.theme)} />) : <p className="text-sm text-muted">No charts on this sheet.</p>}
-          <p className="mt-2 text-[11px] text-muted">Charts are exported as native, editable Excel charts and update when you change the data.</p>
-          <div className="mt-6 space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Workbook style</p>
-            <div className="grid grid-cols-3 gap-2">
-              {(["primary", "accent", "surface"] as const).map((k) => (
-                <label key={k} className="flex flex-col items-center gap-1 rounded-lg border border-line bg-white p-2 text-[11px] capitalize">
-                  <input type="color" value={spec.theme[k]} onChange={(e) => setSpec((s) => ({ ...s, theme: { ...s.theme, [k]: e.target.value } }))} className="size-7 cursor-pointer border-0 bg-transparent p-0" />{k}
-                </label>
-              ))}
-            </div>
-            <label className="label">Currency
-              <select className="input mt-1" value={spec.currency} onChange={(e) => setSpec((s) => ({ ...s, currency: e.target.value }))}>{Object.keys(SYMBOL).map((c) => <option key={c}>{c}</option>)}</select>
-            </label>
-            <p className="text-[11px] text-muted">Blue cells are inputs. Cells marked <span className="text-mint">ƒ</span> are formulas — select one to see or edit it in the bar above.</p>
-          </div>
-        </aside>
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-t border-line p-1.5" role="group" aria-label="Sheets">
+          {spec.sheets.map((s, i) => <button key={s.name} type="button" aria-pressed={i === si} onClick={() => { commit(); setSi(i); setSel({ col: 0, row: 0 }); }} className="whitespace-nowrap rounded-sm px-3 py-1 text-[13px] font-semibold text-ink-2 hover:bg-brand-50 aria-pressed:bg-brand aria-pressed:text-white">{s.name}</button>)}
+        </div>
       </div>
-
-      <div className="flex gap-1 border-t border-line bg-[#f6f3ee] px-2 py-1">
-        {spec.sheets.map((s, i) => (
-          <button key={s.name} onClick={() => { commit(); setSi(i); setSel({ col: 0, row: 0 }); }} className={`rounded-md px-3 py-1 text-xs font-semibold ${i === si ? "bg-white text-ink shadow-sm" : "text-muted hover:bg-white/60"}`} style={i === si ? { borderBottom: `2px solid ${s.tabColor ?? spec.theme.primary}` } : undefined}>{s.name}</button>
-        ))}
-      </div>
-    </div>
+      )}
+    </EditorFrame>
   );
 }
 
@@ -233,59 +268,4 @@ function resolveList(ref: string, spec: SheetSpec, values: Record<string, CellVa
     if (v !== null && v !== undefined && v !== "") out.push(String(v));
   }
   return out;
-}
-
-/** Lightweight SVG preview of a chart from the live computed values. */
-function MiniChart({ chart, values, palette }: { chart: Chart; values: CellValue[][]; palette: string[] }) {
-  const pick = (ref: string) => {
-    const { from, to } = parseRange(ref);
-    const out: CellValue[] = [];
-    for (let r = from.row; r <= to.row; r++) for (let c = from.col; c <= to.col; c++) out.push(values[r]?.[c] ?? null);
-    return out;
-  };
-  const cats = pick(chart.categories).map((v) => String(v ?? ""));
-  const series = chart.series.map((s) => ({ name: s.name, data: pick(s.ref).map((v) => (typeof v === "number" ? v : 0)) }));
-  const W = 260, H = 150, pad = 18;
-  const max = Math.max(1, ...series.flatMap((s) => s.data));
-  let body: React.ReactNode;
-  if (chart.type === "pie" || chart.type === "doughnut") {
-    const data = series[0]?.data ?? [];
-    const total = data.reduce((a, b) => a + Math.max(0, b), 0) || 1;
-    const cx = 75, cy = H / 2, R = 60;
-    // Start angle of each slice = running sum of the previous slices.
-    const starts = data.map((_, i) => -Math.PI / 2 + (data.slice(0, i).reduce((a, b) => a + Math.max(0, b), 0) / total) * Math.PI * 2);
-    body = (<>
-      {data.map((d, i) => {
-        const a0 = starts[i];
-        const a1 = a0 + (Math.max(0, d) / total) * Math.PI * 2;
-        const large = a1 - a0 > Math.PI ? 1 : 0;
-        // Rounded so server and client produce byte-identical paths (no hydration mismatch).
-        const r2 = (n: number) => Math.round(n * 100) / 100;
-        const p = `M${cx},${cy} L${r2(cx + R * Math.cos(a0))},${r2(cy + R * Math.sin(a0))} A${R},${R} 0 ${large} 1 ${r2(cx + R * Math.cos(a1))},${r2(cy + R * Math.sin(a1))} Z`;
-        return <path key={i} d={p} fill={`#${palette[i % palette.length]}`} stroke="#fff" strokeWidth={1} />;
-      })}
-      {chart.type === "doughnut" && <circle cx={cx} cy={cy} r={R * 0.55} fill="#fff" />}
-      {cats.slice(0, 8).map((c, i) => <g key={i}><rect x={150} y={12 + i * 16} width={8} height={8} fill={`#${palette[i % palette.length]}`} /><text x={162} y={20 + i * 16} fontSize={9} fill="#374151">{c.slice(0, 16)}</text></g>)}
-    </>);
-  } else if (chart.type === "line") {
-    body = series.map((s, si) => <polyline key={si} fill="none" stroke={`#${palette[si]}`} strokeWidth={2} points={s.data.map((d, i) => `${Math.round(pad + (i * (W - 2 * pad)) / Math.max(1, s.data.length - 1))},${Math.round(H - pad - (d / max) * (H - 2 * pad))}`).join(" ")} />);
-  } else {
-    const n = cats.length || 1;
-    const bw = (W - 2 * pad) / n;
-    body = series.map((s, si) => s.data.map((d, i) => {
-      const w = (bw * 0.75) / series.length;
-      if (chart.type === "bar") {
-        const h = (H - 2 * pad) / n;
-        return <rect key={`${si}-${i}`} x={pad} y={pad + i * h + si * (h * 0.75 / series.length)} width={(d / max) * (W - 2 * pad)} height={(h * 0.75) / series.length} fill={`#${palette[si]}`} rx={1} />;
-      }
-      return <rect key={`${si}-${i}`} x={pad + i * bw + si * w + bw * 0.12} y={H - pad - (d / max) * (H - 2 * pad)} width={w} height={(d / max) * (H - 2 * pad)} fill={`#${palette[si]}`} rx={1} />;
-    }));
-  }
-  return (
-    <div className="mb-3 rounded-xl border border-line bg-white p-3">
-      <p className="mb-1 text-xs font-semibold">{chart.title}</p>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full">{body}</svg>
-      {chart.series.length > 1 && <div className="mt-1 flex gap-3 text-[10px] text-muted">{chart.series.map((s, i) => <span key={s.name} className="flex items-center gap-1"><span className="size-2 rounded-sm" style={{ background: `#${palette[i]}` }} />{s.name}</span>)}</div>}
-    </div>
-  );
 }

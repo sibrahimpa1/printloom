@@ -2,56 +2,49 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check } from "lucide-react";
-import { PLANS, formatPrice, type PlanId } from "@/lib/billing/plans";
+import { PLANS, formatPrice, type Interval, type Plan, type PlanId } from "@/lib/billing/plans";
 import { checkoutAction } from "@/app/app/billing/actions";
 
+const IDS: PlanId[] = ["free", "creator", "pro"];
+const yes = (v: boolean) => (v ? "Yes" : "No");
+const ROWS: [string, (p: Plan) => string | number][] = [
+  ["Credits a month", (p) => p.monthlyCredits],
+  ["Pages per product", (p) => p.maxPages],
+  ["PDF, Word, Excel", (p) => yes(p.exports)],
+  ["Copies per run", (p) => p.maxCopies || "No"],
+  ["Google Sheets", (p) => yes(p.googleSheets)],
+  ["Premium templates", (p) => yes(p.premiumTemplates)],
+  ["Commercial licence", (p) => yes(p.commercialLicense)],
+];
+
 export function PricingTable({ loggedIn, currentPlan }: { loggedIn: boolean; currentPlan?: PlanId }) {
-  const [interval, setInterval] = useState<"month" | "year">("year");
+  const [interval, setInterval] = useState<Interval>("year");
+  const monthly = (p: Plan) => (interval === "year" ? Math.round(p.priceCents.year / 12) : p.priceCents.month);
+  const action = (id: PlanId) => {
+    if (id === "free") return loggedIn ? null : <Link className="btn btn-outline btn-sm max-sm:!px-2" href="/signup">Start free</Link>;
+    if (id === currentPlan) return <Link className="btn btn-outline btn-sm max-sm:!px-2" href="/app/billing">Your plan</Link>;
+    const look = `btn btn-sm max-sm:!px-2 ${id === "creator" ? "btn-primary" : "btn-outline"}`;
+    if (!loggedIn) return <Link className={look} href="/signup?next=/pricing">Choose<span className="sr-only"> {PLANS[id].name}</span></Link>;
+    return <form action={checkoutAction}><input type="hidden" name="plan" value={id} /><input type="hidden" name="interval" value={interval} /><button className={look}>Choose<span className="sr-only"> {PLANS[id].name}</span></button></form>;
+  };
   return (
-    <div>
-      <div className="mx-auto mb-10 flex w-fit rounded-full border border-line bg-white p-1 text-sm font-semibold">
-        {(["month", "year"] as const).map((i) => (
-          <button key={i} onClick={() => setInterval(i)} className={`rounded-full px-4 py-1.5 ${interval === i ? "bg-ink text-white" : "text-ink-2"}`}>
-            {i === "month" ? "Monthly" : "Annual"} {i === "year" && <span className={interval === i ? "text-coral" : "text-mint"}>· 2 months free</span>}
-          </button>
-        ))}
+    <>
+      <div className="seg mb-6" role="group" aria-label="Billing">
+        <button type="button" aria-pressed={interval === "month"} onClick={() => setInterval("month")}>Monthly</button>
+        <button type="button" aria-pressed={interval === "year"} onClick={() => setInterval("year")}>Yearly, 2 months free</button>
       </div>
-      <div className="grid gap-5 md:grid-cols-3">
-        {(Object.keys(PLANS) as PlanId[]).map((id) => {
-          const p = PLANS[id];
-          const price = p.priceCents[interval];
-          const highlight = id === "creator";
-          return (
-            <div key={id} className={`card relative flex flex-col p-6 ${highlight ? "border-brand shadow-[0_20px_50px_-24px_rgba(91,75,219,.55)]" : ""}`}>
-              {highlight && <span className="chip absolute -top-3 left-6 bg-brand text-white">Most popular</span>}
-              <h3 className="text-lg font-semibold">{p.name}</h3>
-              <p className="text-sm text-muted">{p.tagline}</p>
-              <p className="mt-5 flex items-baseline gap-1">
-                <span className="display text-4xl font-semibold">{formatPrice(interval === "year" && price ? Math.round(price / 12) : price)}</span>
-                <span className="text-sm text-muted">/ month</span>
-              </p>
-              <p className="h-5 text-xs text-muted">{price && interval === "year" ? `${formatPrice(price)} billed yearly` : ""}</p>
-              <ul className="my-6 flex-1 space-y-2 text-sm">
-                {p.features.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-mint" />{f}</li>)}
-              </ul>
-              {id === "free" ? (
-                <Link className="btn btn-outline" href={loggedIn ? "/app" : "/signup"}>{loggedIn ? "Go to studio" : "Start free"}</Link>
-              ) : currentPlan === id ? (
-                <Link className="btn btn-outline" href="/app/billing">Current plan</Link>
-              ) : loggedIn ? (
-                <form action={checkoutAction}>
-                  <input type="hidden" name="plan" value={id} />
-                  <input type="hidden" name="interval" value={interval} />
-                  <button className={`btn w-full ${highlight ? "btn-primary" : "btn-dark"}`}>Subscribe to {p.name}</button>
-                </form>
-              ) : (
-                <Link className={`btn ${highlight ? "btn-primary" : "btn-dark"}`} href="/signup?next=/pricing">Get {p.name}</Link>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+      <table className="w-full table-fixed tabular-nums">
+        <thead>
+          <tr className="border-b-[1.5px] border-brand align-bottom">
+            <td className="w-[31%]" />
+            {IDS.map((id) => <th key={id} scope="col" className="px-2 pb-3 text-left font-normal sm:px-4"><span className="block font-semibold">{PLANS[id].name}</span><span className="block text-xl font-semibold sm:text-2xl">{formatPrice(monthly(PLANS[id]))}</span><span className="text-[13px] text-muted">a month</span></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {ROWS.map(([label, get]) => <tr key={label} className="border-b border-line"><th scope="row" className="py-2.5 pr-2 text-left font-normal">{label}</th>{IDS.map((id) => <td key={id} className={`px-2 py-2.5 sm:px-4 ${get(PLANS[id]) === "No" ? "text-muted" : "font-semibold"}`}>{get(PLANS[id])}</td>)}</tr>)}
+          <tr><td />{IDS.map((id) => <td key={id} className="px-2 pt-4 sm:px-4">{action(id)}</td>)}</tr>
+        </tbody>
+      </table>
+    </>
   );
 }

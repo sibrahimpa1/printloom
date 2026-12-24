@@ -1,35 +1,34 @@
 import Link from "next/link";
-import { Loader2, AlertTriangle } from "lucide-react";
 import type { Project } from "@/lib/db/schema";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
-import { DocThumb, SheetThumb } from "./thumbs";
 import { getCategory } from "@/lib/catalog";
+import { withSamples } from "@/lib/doc/text";
+import { checkWithoutLayout } from "@/lib/doc/preflight";
+import { checkWorkbook } from "@/lib/sheet/check";
+import { timeAgo } from "@/lib/time";
+import { DocThumb, SheetThumb } from "./thumbs";
+import { ProjectMenu } from "./project-menu";
 
-export function timeAgo(d: Date): string {
-  const s = Math.round((Date.now() - d.getTime()) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.round(s / 60)} min ago`;
-  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return `${Math.round(s / 86400)} d ago`;
-}
+const problemsIn = (p: Project) => (p.status !== "ready" || !p.spec ? 0 : p.kind === "document" ? checkWithoutLayout(p.spec as DocSpec).length : checkWorkbook(p.spec as SheetSpec).length);
 
 export function ProjectCard({ p }: { p: Project }) {
+  const problems = problemsIn(p);
   return (
-    <Link href={`/app/projects/${p.id}`} className="group card flex flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-      <div className="flex h-56 items-center justify-center overflow-hidden bg-[#f3f0ea]">
-        {p.status === "ready" && p.spec ? (
-          p.kind === "document" ? <DocThumb spec={p.spec as DocSpec} width={150} /> : <SheetThumb spec={p.spec as SheetSpec} width={180} />
-        ) : p.status === "failed" ? (
-          <span className="flex flex-col items-center gap-2 text-sm text-[#b4462b]"><AlertTriangle /> Generation failed</span>
-        ) : (
-          <span className="flex flex-col items-center gap-2 text-sm text-muted"><Loader2 className="animate-spin" /> Generating…</span>
-        )}
-      </div>
-      <div className="p-4">
-        <p className="truncate font-semibold group-hover:text-brand">{p.title}</p>
-        <p className="text-xs text-muted">{getCategory(p.categorySlug)?.name ?? p.categorySlug} · edited {timeAgo(p.updatedAt)}</p>
-      </div>
-    </Link>
+    <li className="relative">
+      <Link href={`/app/projects/${p.id}`} className="group block">
+        <span className="flex h-[232px] items-end max-sm:[zoom:.92]">
+          {p.status === "ready" && p.spec ? (
+            p.kind === "document" ? <DocThumb spec={withSamples(p.spec as DocSpec)} width={168} /> : <SheetThumb spec={p.spec as SheetSpec} width={176} />
+          ) : (
+            <span className="sheet dots grid h-[217px] w-[168px] place-items-center"><span className={`bg-white px-2 ${p.status === "failed" ? "text-alert" : ""}`}>{p.status === "failed" ? "Failed" : "In progress"}</span></span>
+          )}
+        </span>
+        <span className="mt-4 block truncate pr-9 font-semibold group-hover:underline">{p.title}</span>
+      </Link>
+      <p className="text-[13px] text-muted">{getCategory(p.categorySlug)?.name ?? p.categorySlug}, {timeAgo(p.updatedAt)}</p>
+      {problems > 0 && <p className="text-[13px] text-warn">{problems} to check</p>}
+      <ProjectMenu id={p.id} title={p.title} ready={p.status === "ready"} />
+    </li>
   );
 }
