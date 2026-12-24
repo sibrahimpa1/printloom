@@ -1,6 +1,7 @@
 import type { Block, DocSpec, Page, PrintSettings, Theme } from "./types";
 import { fontFaceCss, fontStack } from "./fonts";
 import { fontUrl } from "../urls";
+import { contrast } from "./color";
 
 /**
  * One renderer for every surface: the editor's live preview (iframe srcDoc),
@@ -137,6 +138,10 @@ function renderPage(p: Page, i: number, total: number, spec: DocSpec, opts: Rend
   return `<div class="sheet">${page}${marks}</div>`;
 }
 
+/** Warnings are always on the same light orange, also on a dark design. */
+const WARNING = "#FFF4E5";
+const onWarning = (ink: string) => (contrast(ink, WARNING) >= 4.5 ? ink : "#4A2F0B");
+
 /** Second line of defence behind the schema: nothing but a hex colour reaches the stylesheet. */
 const safePalette = (p: Theme["palette"]) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, /^#[0-9a-fA-F]{6}$/.test(v) ? v : "#000000"])) as Theme["palette"];
 
@@ -165,6 +170,8 @@ ${marksCss(g)}
 .cols { column-count: 2; column-gap: 0.35in; }
 .cols > .blk { break-inside: avoid; margin-bottom: 10pt; }
 footer { position: absolute; left: ${m}in; right: ${m}in; bottom: ${m * 0.55}in; display: flex; justify-content: space-between; font-size: 8pt; color: ${p.muted}; letter-spacing: .08em; text-transform: uppercase; border-top: 1px solid ${p.surface}; padding-top: 6pt; }
+footer span { flex: none; white-space: nowrap; }
+footer span:first-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-right: 16pt; }
 h1, h2, h3 { font-family: ${fontStack(theme.headingFont)}; color: ${p.primary}; margin: 0; line-height: 1.15; font-weight: 700; }
 h1 { font-size: ${theme.baseSize * 2.6}pt; }
 h2 { font-size: ${theme.baseSize * 1.7}pt; margin-top: 4pt; }
@@ -180,8 +187,9 @@ li::marker { color: ${p.accent}; font-weight: 700; }
 .blk-quote blockquote { margin: 0; font-family: ${fontStack(theme.headingFont)}; font-size: ${theme.baseSize * 1.25}pt; color: ${p.primary}; font-style: italic; }
 .blk-quote figcaption { margin-top: 4pt; color: ${p.secondary}; font-size: 9pt; }
 .blk-callout { padding: 10pt 14pt; border-radius: ${theme.radius}px; background: ${p.surface}; border: 1px solid ${p.accent}55; }
-.blk-callout[data-tone="warning"] { background: #FFF4E5; border-color: #F5A62355; }
+.blk-callout[data-tone="warning"] { background: ${WARNING}; border-color: #F5A62355; color: ${onWarning(p.text)}; }
 .blk-callout .callout-title { font-weight: 700; color: ${p.primary}; margin-bottom: 2pt; font-family: ${fontStack(theme.headingFont)}; }
+.blk-callout[data-tone="warning"] .callout-title { color: ${onWarning(p.primary)}; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: ${theme.baseSize * 0.9}pt; }
 .blk-table { border: 1px solid ${p.surface}; border-radius: ${theme.radius}px; overflow: hidden; }
 .blk-table th { background: ${p.primary}; color: ${p.background}; text-align: left; padding: 6pt 8pt; font-weight: 600; }

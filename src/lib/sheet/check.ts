@@ -1,6 +1,7 @@
 import type { Cell, Sheet, SheetSpec } from "./types";
 import { addr, parseRange } from "./types";
 import { evaluateSpec, isErrorValue, type Evaluated } from "./evaluate";
+import { readNumber } from "./number";
 import { cellLabel, refsIn, relativeForm, shiftFormula } from "./formula";
 
 export type SheetRule = "circular" | "broken-sheet" | "error" | "short-range" | "typed-over" | "odd-formula" | "text-number" | "empty-chart" | "missing-list";
@@ -43,7 +44,7 @@ export function checkWorkbook(spec: SheetSpec, evaluated: Evaluated = evaluateSp
       if (!c) return;
       const here = cellLabel(s.name, col, row);
       if (!c.f) {
-        if (typeof c.v === "string" && c.fmt && c.fmt !== "text" && asNumber(c.v) !== null) push("text-number", "warning", col, row, `${here} is text, not a number`, `“${c.v}” is skipped by totals.`, "Convert");
+        if (typeof c.v === "string" && c.fmt && c.fmt !== "text" && readNumber(c.v) !== null) push("text-number", "warning", col, row, `${here} is text, not a number`, `“${c.v}” is skipped by totals.`, "Convert");
         const typical = neighbourFormula(s, col, row);
         if (typical && isNumber(c) && c.s !== "input") push("typed-over", "warning", col, row, `${here} is typed in`, "The cells around it use a formula.", "Use the formula");
         return;
@@ -82,7 +83,7 @@ export function applySheetFix(spec: SheetSpec, issue: SheetIssue): SheetSpec {
     sheets: spec.sheets.map((x, i) => (i !== issue.sheet ? x : { ...x, rows: x.rows.map((r, ri) => (ri !== issue.row ? r : r.map((cell, ci) => (ci === issue.col ? next : cell)))) })),
   });
   switch (issue.rule) {
-    case "text-number": return put({ ...c, v: asNumber(String(c.v)) });
+    case "text-number": return put({ ...c, v: readNumber(String(c.v)) });
     case "typed-over": case "odd-formula": {
       const f = neighbourFormula(s, issue.col, issue.row);
       return f ? put({ ...c, v: undefined, f }) : spec;
@@ -109,13 +110,6 @@ export function fixAllSheets(spec: SheetSpec): { spec: SheetSpec; fixed: number 
 }
 
 // ── rules ────────────────────────────────────────────────────────────
-function asNumber(s: string): number | null {
-  const t = s.trim();
-  if (!/^[-+]?[$€£]?\s?\d[\d,]*(\.\d+)?\s?%?$/.test(t)) return null;
-  const n = Number(t.replace(/[,$€£%\s]/g, ""));
-  return Number.isFinite(n) ? (t.endsWith("%") ? n / 100 : n) : null;
-}
-
 /**
  * The formula this cell would have if it followed its column (or its row): two
  * neighbours on each side, or three on one, that are all fills of one formula.

@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Merge } from "@/lib/doc/diff";
+import { EditHistory, outlivesPage, refusal, type Refusal } from "@/lib/edit-history";
 
-export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "refused" | "conflict";
-export interface Conflict<S> { labels: string[]; mine: S; theirs: S }
+export type SaveStatus = "saved" | "unsaved" | "saving" | "error" | "conflict" | Refusal;
+export interface Conflict<S> { labels: string[]; theirs: S }
 
 /**
  * Editor state with undo/redo and debounced autosave.
- * - Typing bursts are grouped into one undo step (600 ms window).
  * - Saves are serialized and carry the project version (optimistic concurrency).
  * - When another tab saved first, both sides are merged against the last shared copy.
  * - Pending changes are flushed with `keepalive` when the tab is hidden or closed.
@@ -17,67 +17,66 @@ export function useProjectState<S extends { title: string }>(projectId: string, 
   const [spec, setSpecState] = useState<S>(initial);
   const [status, setStatus] = useState<SaveStatus>("saved");
   const [conflict, setConflict] = useState<Conflict<S> | null>(null);
-  const past = useRef<S[]>([]);
-  const future = useRef<S[]>([]);
-  const lastPush = useRef(0);
+  const steps = useRef<EditHistory<S>>(null as never); steps.current ??= new EditHistory(initial);
   const version = useRef(initialVersion);
   const dirty = useRef(false);
-  const latest = useRef(spec);
   /** What the server and this tab last agreed on: the common ancestor for a merge. */
   const base = useRef(initial);
   const blocked = useRef(false);
   const saving = useRef<Promise<void> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveRef = useRef<(keepalive?: boolean) => Promise<void>>(async () => {});
-  // Mirrors the history stack sizes in state so the toolbar re-renders (refs are not read during render).
+  // Mirrors the history's sizes in state so the toolbar re-renders (refs are not read during render).
   const [history, setHistory] = useState({ undo: 0, redo: 0 });
-  const syncHistory = useCallback(() => setHistory({ undo: past.current.length, redo: future.current.length }), []);
 
   const schedule = useCallback((ms = 900) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void saveRef.current(), ms);
   }, []);
 
-  /** Show `next`, keeping what was there one undo away. */
-  const show = useCallback((next: S) => {
-    past.current.push(latest.current);
-    future.current = [];
-    lastPush.current = 0;
-    latest.current = next;
+  /** Draw what the history holds now, and save it soon. */
+  const changed = useCallback(() => {
     dirty.current = true;
-    setSpecState(next);
-    setStatus("unsaved");
+    setSpecState(steps.current.now);
+    setStatus((s) => (s === "conflict" && blocked.current ? s : "unsaved"));
+    setHistory({ undo: steps.current.undoable, redo: steps.current.redoable });
     schedule();
-    syncHistory();
-  }, [schedule, syncHistory]);
+  }, [schedule]);
+
+  /** Show `next`, keeping what was there one undo away. */
+  const replace = useCallback((next: S | ((now: S) => S)) => {
+    const to = typeof next === "function" ? (next as (now: S) => S)(steps.current.now) : next;
+    if (to === steps.current.now) return;
+    steps.current.edit(to, { apart: true });
+    changed();
+  }, [changed]);
 
   const save = useCallback(async (keepalive = false) => {
     while (saving.current) await saving.current;
     if (!dirty.current || blocked.current) return;
     dirty.current = false;
     setStatus("saving");
-    const sent = latest.current;
+    const sent = steps.current.now;
     const body = JSON.stringify({ version: version.current, spec: sent });
     saving.current = (async () => {
       try {
-        const res = await fetch(`/api/projects/${projectId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body, keepalive: keepalive && body.length < 60_000 });
+        const res = await fetch(`/api/projects/${projectId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body, keepalive: keepalive && outlivesPage(body) });
         const json = await res.json().catch(() => ({}));
         if (res.status === 409 && json.spec) {
           const theirs = json.spec as S;
-          const merged = merge(base.current, latest.current, theirs);
+          const labels = steps.current.absorb(base.current, theirs, merge);
           version.current = json.version;
           base.current = theirs;
-          if (merged.conflicts.length) {
-            blocked.current = true;
-            dirty.current = true;
-            setConflict({ labels: merged.conflicts, mine: merged.spec, theirs });
-            setStatus("conflict");
-          } else show(merged.spec);
+          blocked.current = labels.length > 0;
+          if (labels.length) { setConflict({ labels, theirs }); setStatus("conflict"); }
+          changed();
           return;
         }
-        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+        const no = refusal(res.status);
+        if (no) {
           dirty.current = true;
-          setStatus("refused");
+          setStatus(no);
+          if (no === "signed-out") schedule(5000); // carries on after logging in again in another tab
           return;
         }
         if (!res.ok) throw new Error(json.error ?? res.statusText);
@@ -93,49 +92,28 @@ export function useProjectState<S extends { title: string }>(projectId: string, 
       }
     })();
     await saving.current;
-  }, [projectId, merge, show, schedule]);
+  }, [projectId, merge, changed, schedule]);
   useEffect(() => { saveRef.current = save; }, [save]);
 
+  /** This tab's side is already on screen, with whatever was typed since; the other side is one step on. */
   const resolveConflict = useCallback((keep: "mine" | "theirs") => {
     if (!conflict) return;
     blocked.current = false;
     setConflict(null);
-    show(conflict[keep]);
-  }, [conflict, show]);
+    if (keep === "theirs") steps.current.edit(conflict.theirs, { apart: true });
+    changed();
+  }, [conflict, changed]);
 
   const setSpec = useCallback((updater: S | ((s: S) => S)) => {
-    const prev = latest.current;
-    const next = typeof updater === "function" ? (updater as (s: S) => S)(prev) : updater;
-    if (next === prev) return;
-    const now = Date.now();
-    if (now - lastPush.current > 600) {
-      past.current.push(prev);
-      if (past.current.length > 100) past.current.shift();
-      lastPush.current = now;
-    }
-    future.current = [];
-    latest.current = next;
-    dirty.current = true;
-    setSpecState(next);
-    setStatus((s) => (s === "conflict" ? s : "unsaved"));
-    schedule();
-    syncHistory();
-  }, [schedule, syncHistory]);
+    const now = steps.current.now;
+    const next = typeof updater === "function" ? (updater as (s: S) => S)(now) : updater;
+    if (next === now) return;
+    steps.current.edit(next);
+    changed();
+  }, [changed]);
 
-  const step = useCallback((from: typeof past, to: typeof past) => {
-    const next = from.current.pop();
-    if (!next) return;
-    to.current.push(latest.current);
-    latest.current = next;
-    dirty.current = true;
-    lastPush.current = 0;
-    setSpecState(next);
-    setStatus((s) => (s === "conflict" ? s : "unsaved"));
-    schedule();
-    syncHistory();
-  }, [schedule, syncHistory]);
-  const undo = useCallback(() => step(past, future), [step]);
-  const redo = useCallback(() => step(future, past), [step]);
+  const undo = useCallback(() => { if (steps.current.undo()) changed(); }, [changed]);
+  const redo = useCallback(() => { if (steps.current.redo()) changed(); }, [changed]);
 
   useEffect(() => {
     const flush = () => void save(true);
@@ -165,5 +143,5 @@ export function useProjectState<S extends { title: string }>(projectId: string, 
     void fetch(`/api/projects/${projectId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: version.current, editorState: state }), keepalive: true }).catch(() => {});
   }, [projectId]);
 
-  return { spec, setSpec, replace: show, status, conflict, resolveConflict, undo, redo, canUndo: history.undo > 0, canRedo: history.redo > 0, save, saveEditorState };
+  return { spec, setSpec, replace, status, conflict, resolveConflict, undo, redo, canUndo: history.undo > 0, canRedo: history.redo > 0, save, saveEditorState };
 }

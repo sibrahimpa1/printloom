@@ -3,8 +3,10 @@ import {
   Table, TableCell, TableRow, TextRun, WidthType, Footer, PageNumber, LevelFormat, VerticalAlign, type ISectionOptions,
 } from "docx";
 import type { Block, DocSpec, Page } from "../doc/types";
-import { calendarMatrix, weekdayLabels } from "../doc/render-html";
+import { MARGINS, PAGE_SIZES, calendarMatrix, weekdayLabels } from "../doc/render-html";
 import { withSamples } from "../doc/text";
+import { contrast } from "../doc/color";
+import { sniffImage } from "../image";
 
 /**
  * Word export. DOCX is a flowing format, so we map each DocSpec page to a
@@ -37,7 +39,7 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
   const th = spec.theme;
   const pal = th.palette;
   // Word can't draw dark page backgrounds reliably; keep text readable on white.
-  const darkBg = parseInt(hex(pal.background).slice(0, 2), 16) < 80;
+  const darkBg = contrast(pal.background, "#ffffff") > 4.5;
   const text = darkBg ? "222222" : hex(pal.text);
   const primary = darkBg ? "1E2A3A" : hex(pal.primary);
   const secondary = darkBg ? "5B6B7F" : hex(pal.secondary);
@@ -46,7 +48,11 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
   const body = { font: th.bodyFont, color: text, size: th.baseSize * 2 };
   const thin = { style: BorderStyle.SINGLE, size: 4, color: "D1D5DB" };
 
-  async function blockToChildren(b: Block, centered: boolean): Promise<(Paragraph | Table)[]> {
+  const page = PAGE_SIZES[th.pageSize];
+  const across = Math.round((page.w - 2 * MARGINS[th.margins]) * 96);
+  let lists = 0; // every numbered list counts for itself
+
+  async function blockToChildren(b: Block, centered: boolean, width: number): Promise<(Paragraph | Table)[]> {
     const align = centered ? AlignmentType.CENTER : undefined;
     switch (b.type) {
       case "heading":
@@ -59,7 +65,8 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
       case "paragraph":
         return [new Paragraph({ alignment: centered ? AlignmentType.CENTER : b.align === "right" ? AlignmentType.RIGHT : b.align === "center" ? AlignmentType.CENTER : undefined, spacing: { after: 140, line: 300 }, children: runs(b.text, { ...body, color: centered ? secondary : text }) })];
       case "list":
-        return b.items.map((it) => new Paragraph({ numbering: { reference: b.ordered ? "pl-numbers" : "pl-bullets", level: 0 }, spacing: { after: 60 }, children: runs(it, body) }));
+        lists++;
+        return b.items.map((it) => new Paragraph({ numbering: { reference: b.ordered ? "pl-numbers" : "pl-bullets", level: 0, instance: b.ordered ? lists : 0 }, spacing: { after: 60 }, children: runs(it, body) }));
       case "checklist":
         return b.items.map((it) => new Paragraph({ spacing: { after: 80 }, children: [new TextRun({ text: "☐  ", ...body, color: secondary }), ...runs(it, body)] }));
       case "quote":
@@ -139,9 +146,14 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
         const a = await readImage(b.assetId);
         if (!a) return [];
         const type = a.mime === "image/png" ? "png" : a.mime === "image/gif" ? "gif" : a.mime === "image/jpeg" ? "jpg" : null;
-        if (!type) return [];
+        // The document library writes PNG, JPG and GIF. Anything else leaves a line to put the picture in.
+        if (!type) return [new Paragraph({ alignment: AlignmentType.CENTER, border: { top: thin, bottom: thin, left: thin, right: thin }, spacing: { before: 120, after: 120 }, children: [new TextRun({ text: `Add the picture here${b.caption ? `: ${b.caption}` : ""}`, ...body, color: "6B7280", italics: true })] })];
+        // As large as fits the block's box, never stretched.
+        const real = sniffImage(a.data), box = { w: (width * (b.widthPct ?? 100)) / 100, h: b.height };
+        const k = real?.width && real.height ? Math.min(box.w / real.width, box.h / real.height) : 0;
+        const size = k ? { width: Math.max(1, Math.round(real!.width! * k)), height: Math.max(1, Math.round(real!.height! * k)) } : { width: Math.round(box.w), height: box.h };
         return [
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type, data: a.data, transformation: { width: 560, height: b.height } })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, children: [new ImageRun({ type, data: a.data, transformation: size })] }),
           ...(b.caption ? [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: b.caption, size: 16, color: "6B7280" })] })] : []),
         ];
       }
@@ -156,7 +168,7 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
     const centered = page.layout === "cover" || page.layout === "centered";
     const out: (Paragraph | Table)[] = [];
     if (centered) out.push(new Paragraph({ spacing: { before: 2400 }, children: [] }));
-    for (const b of page.blocks) out.push(...(await blockToChildren(b, centered)));
+    for (const b of page.blocks) out.push(...(await blockToChildren(b, centered, page.layout === "two-column" ? Math.floor(across / 2) - 17 : across)));
     return out;
   }
 
@@ -167,7 +179,8 @@ export async function renderDocx(source: DocSpec, readImage?: ReadImage): Promis
     const centered = page.layout === "cover" || page.layout === "centered";
     sections.push({
       properties: { page: { size, margin: { top: margin, bottom: margin, left: margin, right: margin } }, column: page.layout === "two-column" ? { count: 2, space: 500 } : undefined },
-      footers: centered ? undefined : { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${spec.title}  ·  `, size: 14, color: "9CA3AF" }), new TextRun({ children: [PageNumber.CURRENT], size: 14, color: "9CA3AF" })] })] }) },
+      // Word repeats the previous page's footer unless a page has its own.
+      footers: centered ? { default: new Footer({ children: [new Paragraph("")] }) } : { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${spec.title}  ·  `, size: 14, color: "9CA3AF" }), new TextRun({ children: [PageNumber.CURRENT], size: 14, color: "9CA3AF" })] })] }) },
       children: await pageChildren(page),
     });
   }

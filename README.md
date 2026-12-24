@@ -74,7 +74,7 @@ flowchart LR
 - **One document, one renderer.** A product is a validated JSON document. The same HTML draws the editor and the PDF, so the check measures the layout that will be printed.
 - **The model writes words, code does the rest.** Claude fills a schema of blocks, or the inputs of a spreadsheet blueprint. Layout, formulas, charts and every check are ordinary code.
 - **Fixes are pure functions.** Each one takes a document and returns a new one, so it can be tested without a browser and undone in one step. Fixing an overlong page moves blocks, splits tables between rows, or scales the page a little; it never drops text.
-- **Two tabs, one product.** A save based on an old version is merged block by block. Only when both tabs changed the same thing does the app ask which to keep.
+- **Two tabs, one product.** A save based on an old version is merged block by block, and undo takes back only what was done in this tab. Only when both tabs changed the same thing does the app ask which to keep.
 - **Print runs survive restarts.** Each copy is recorded as it is finished. A worker that dies loses its lease and the next one carries on from there.
 - **Credits can't be overspent.** They are reserved in a transaction before work starts and returned if it fails.
 - **Charts and formulas in real Excel files.** ExcelJS can't write charts, so they are added to the file package directly. In CI, LibreOffice recalculates every generated workbook and must agree with the built-in engine.
@@ -108,6 +108,7 @@ Database tests need Postgres, and layout tests need Chrome. They are skipped whe
 
 - The check covers what can be read from the document and its layout. It does not convert to CMYK or embed a print profile.
 - Personalised runs are for documents, not spreadsheets.
+- Word files hold PNG, JPG and GIF images. WEBP and SVG leave a marked line where the picture goes; the PDF has them.
 - Uploaded images live on a disk volume, so several web servers need shared storage.
 - There is no email: password reset and address confirmation are not built.
 

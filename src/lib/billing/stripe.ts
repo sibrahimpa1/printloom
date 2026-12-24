@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "../db";
 import { env } from "../env";
 import type { User } from "../db/schema";
-import { PLANS, lookupKey, parseLookupKey, type Interval } from "./plans";
+import { ACTIVE_STATUSES, PLANS, lookupKey, parseLookupKey, type Interval } from "./plans";
 
 let client: Stripe | null = null;
 export function stripe(): Stripe {
@@ -88,9 +88,12 @@ export async function ensureCustomer(user: User): Promise<string> {
   return c.id;
 }
 
+/** Where choosing a plan leads: checkout the first time, afterwards the portal, which changes the subscription instead of adding a second one. */
 export async function createCheckoutSession(user: User, plan: "creator" | "pro", interval: Interval): Promise<string> {
-  const prices = await ensurePrices();
   const customer = await ensureCustomer(user);
+  const has = await stripe().subscriptions.list({ customer, status: "all", limit: 20 });
+  if (has.data.some((s) => [...ACTIVE_STATUSES, "unpaid"].includes(s.status))) return createPortalSession({ ...user, stripeCustomerId: customer });
+  const prices = await ensurePrices();
   const session = await stripe().checkout.sessions.create({
     mode: "subscription",
     customer,

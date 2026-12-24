@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import type { DocSpec, Variable } from "@/lib/doc/types";
-import { CsvError, fileNames, matchColumns, parseCsv, personalise, rowValues, type Fitted, type Table } from "@/lib/doc/personalise";
+import { CsvError, OLD_ENCODINGS, decodeList, fileNames, matchColumns, parseCsv, personalise, rowValues, type Fitted, type OldEncoding, type Table } from "@/lib/doc/personalise";
 import { textsOf, tokensIn, variableName, variablesUsed } from "@/lib/doc/text";
 import type { Measure } from "./layout-frame";
 import type { Capabilities } from "./editor-frame";
@@ -12,7 +12,7 @@ import { SAMPLE_LIST } from "./sample-list";
 import { Choice, Field, IconButton, Problem, Text } from "./ui";
 
 export interface Run { id: string; status: "queued" | "running" | "done" | "failed"; output: "zip" | "pdf"; total: number; done: number; problems: number; error: string | null }
-export interface List { table: Table; mapping: Record<string, number> }
+export interface List { table: Table; mapping: Record<string, number>; /** Set when the file doesn't say which alphabet it uses. */ file?: { data: Uint8Array; guess: OldEncoding } }
 export type Fits = (Fitted | undefined)[];
 
 /** Lay out every customer's copy in the browser, a few at a time, so problems show before anything is printed. */
@@ -51,16 +51,20 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
   const [busy, setBusy] = useState(false);
   const { runs, reload } = useRuns(projectId);
 
-  const read = (text: string) => {
+  const read = (text: string, file?: List["file"]) => {
     setError(null);
     try {
       const table = parseCsv(text);
-      setList({ table, mapping: matchColumns(names, table.headers) });
+      setList({ table, mapping: matchColumns(names, table.headers), file });
       setPaste("");
     } catch (e) {
       if (!(e instanceof CsvError)) throw e;
       setError(e.message);
     }
+  };
+  const open = (data: Uint8Array, as?: OldEncoding) => {
+    const { text, guess } = decodeList(data, navigator.language, as);
+    read(text, guess ? { data, guess } : undefined);
   };
   const setSample = (name: string, sample: string) => setVariables(variables.some((v) => v.name === name) ? variables.map((v) => (v.name === name ? { name, sample } : v)) : [...variables, { name, sample }]);
   const print = async () => {
@@ -110,6 +114,7 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
           <h2 className="subtitle">Customers</h2>
           {list ? (<>
             <div className="flex items-center justify-between"><span className="badge badge-brand tabular-nums">{n} {n === 1 ? "row" : "rows"}</span><button type="button" className="link" onClick={() => setList(null)}>Use another list</button></div>
+            {list.file && <Choice label="Alphabet of the file" value={list.file.guess} options={OLD_ENCODINGS.map(([id, label]) => [id, label])} onChoose={(as) => open(list.file!.data, as)} />}
             {used.map((v) => (
               <Choice key={v} label={v.replace(/_/g, " ")} value={String(list.mapping[v] ?? -1)} options={[["-1", "No column"], ...list.table.headers.map((h, i) => [String(i), h || `Column ${i + 1}`] as [string, string])]} onChoose={(c) => setList({ ...list, mapping: { ...list.mapping, [v]: Number(c) } })} />
             ))}
@@ -122,7 +127,7 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
             {problems > 0 && <p className="badge badge-warn !whitespace-normal" role="status">{problems} {problems === 1 ? "copy needs" : "copies need"} a look first.</p>}
           </>) : (<>
             <Field label="CSV file">{(id) => (
-              <input id={id} type="file" accept=".csv,.tsv,.txt,text/csv" className="file" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; if (f.size > MAX_FILE) setError("Use a file under 2 MB."); else read(await f.text()); }} />
+              <input id={id} type="file" accept=".csv,.tsv,.txt,text/csv" className="file" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; e.target.value = ""; if (f.size > MAX_FILE) setError("Use a file under 2 MB."); else open(new Uint8Array(await f.arrayBuffer())); }} />
             )}</Field>
             <Text label="Or paste rows, with headings" long={5} value={paste} onText={setPaste} />
             <button type="button" className="btn btn-outline w-full" onClick={() => read(paste)} disabled={!paste.trim()}>Use these rows</button>

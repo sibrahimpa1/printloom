@@ -4,6 +4,7 @@ import type { User } from "./db/schema";
 import type { schema } from "./db";
 import { getUser } from "./auth/session";
 import { getOwnedProject } from "./projects";
+import { storable } from "./names";
 import { BodyTooLargeError, readBody } from "./http";
 
 export const fail = (error: string, status: number, more: object = {}) => NextResponse.json({ error, ...more }, { status });
@@ -19,7 +20,7 @@ export async function ownedProject(params: Promise<{ id: string }>): Promise<{ u
 
 export async function readJson<T>(req: Request, schema: z.ZodType<T>, maxBytes: number): Promise<{ data: T; error?: undefined } | { error: NextResponse }> {
   try {
-    const parsed = schema.safeParse(JSON.parse((await readBody(req, maxBytes)).toString("utf8")));
+    const parsed = schema.safeParse(storable(JSON.parse((await readBody(req, maxBytes)).toString("utf8"))));
     if (parsed.success) return { data: parsed.data };
     return { error: fail(parsed.error.issues[0]?.message ?? "Invalid request", 400) };
   } catch (e) {

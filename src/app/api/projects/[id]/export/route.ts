@@ -12,6 +12,7 @@ import type { SheetSpec } from "@/lib/sheet/types";
 import { BusyError } from "@/lib/export/gate";
 import { inlineImages, readAssetFor } from "@/lib/storage";
 import { FILE_TYPES, fileSlug } from "@/lib/project-rules";
+import { attachment } from "@/lib/names";
 import { allow } from "@/lib/rate-limit";
 import { logActivity } from "@/lib/activity";
 
@@ -51,7 +52,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "content-type": FILE_TYPES[format],
-      "content-disposition": `attachment; filename="${fileSlug(p.title)}.${format}"`,
+      "content-disposition": attachment(`${fileSlug(p.title)}.${format}`),
       "cache-control": "no-store",
     },
   });

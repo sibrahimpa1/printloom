@@ -5,7 +5,8 @@ import type { User } from "./db/schema";
 import { getAccount } from "./billing/entitlements";
 import { can } from "./billing/plans";
 import { MAX_ROWS, fileNames } from "./doc/personalise";
-import { variablesUsed } from "./doc/text";
+import { VARIABLE, variablesUsed } from "./doc/text";
+import { isUuid } from "./names";
 import type { DocSpec } from "./doc/types";
 import { enqueueBatch } from "./jobs/queue";
 import { logActivity } from "./activity";
@@ -13,7 +14,7 @@ import { logActivity } from "./activity";
 const b = schema.batches, items = schema.batchItems;
 
 export const batchRequest = z.object({
-  rows: z.array(z.record(z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), z.string().max(300))).min(1).max(MAX_ROWS),
+  rows: z.array(z.record(z.string().regex(VARIABLE), z.string().max(300))).min(1).max(MAX_ROWS),
   pattern: z.string().max(120),
   output: z.enum(["zip", "pdf"]),
 });
@@ -55,7 +56,7 @@ export async function listBatches(userId: string, projectId: string) {
 }
 
 export async function getBatch(userId: string, id: string) {
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db.select().from(b).where(and(eq(b.id, id), eq(b.userId, userId)));
   return row ?? null;
 }

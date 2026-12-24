@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FONTS } from "./fonts";
+import { VARIABLE } from "./text";
 
 /**
  * DocSpec — the single source of truth for a document product.
@@ -68,7 +69,7 @@ export const pageSchema = z.object({
 });
 
 /** `{{first_name}}` in any text is filled from here, or from a row of a customer list. */
-export const variableSchema = z.object({ name: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "Use letters, numbers and underscores"), sample: z.string().max(300) });
+export const variableSchema = z.object({ name: z.string().regex(VARIABLE, "Use letters, numbers and underscores"), sample: z.string().max(300) });
 
 /** Where the file will be printed. It decides bleed, minimum resolution and which checks matter. */
 export const printSchema = z.object({ target: z.enum(["home", "shop", "screen"]), bleed: z.boolean(), marks: z.boolean() });

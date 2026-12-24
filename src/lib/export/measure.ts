@@ -17,7 +17,7 @@ export async function withLayout<T>(spec: DocSpec, images: Map<string, string>, 
   return withDocPage(await printHtml(spec, images), { width: Math.round(size.w * 96), height: Math.round(size.h * 96) }, async (page) => {
     const measure = async (s: DocSpec) => {
       const body = renderDocBody(s, { mode: "print", resolveImage: (b) => (b.assetId ? images.get(b.assetId) : undefined) });
-      await page.evaluate(`document.getElementById("pl-root").innerHTML = ${JSON.stringify(body)}; document.fonts.ready.then(() => true)`);
+      await page.evaluate(`document.title = ${JSON.stringify(s.title)}; document.getElementById("pl-root").innerHTML = ${JSON.stringify(body)}; document.fonts.ready.then(() => true)`);
       return measurePage(page);
     };
     return fn(measure, page);

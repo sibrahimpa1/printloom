@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Download, Loader2, Printer, Redo2, Undo2, X, type LucideIcon } from "lucide-react";
 import type { DocSpec } from "@/lib/doc/types";
+import { attachmentName } from "@/lib/names";
 import type { Conflict, SaveStatus } from "./use-project-state";
 
 export interface Capabilities {
@@ -13,7 +14,7 @@ export interface Capabilities {
 }
 export interface Mode<M extends string> { id: M; label: string; icon: LucideIcon; count?: number }
 
-const STATUS: Record<SaveStatus, string> = { saved: "Saved", unsaved: "Editing", saving: "Saving", error: "Offline, retrying", refused: "Not saved. Undo the last change.", conflict: "Changed in another tab" };
+const STATUS: Record<SaveStatus, string> = { saved: "Saved", unsaved: "Editing", saving: "Saving", error: "Offline, retrying", refused: "Not saved. Undo the last change.", "signed-out": "Not saved. Log in again in another tab.", gone: "Not saved. This product was deleted.", conflict: "Changed in another tab" };
 const FORMAT = { pdf: "PDF", docx: "Word", xlsx: "Excel" } as const;
 type Format = keyof typeof FORMAT;
 
@@ -53,7 +54,7 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
       }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(await res.blob());
-      a.download = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? `printloom.${format}`;
+      a.download = attachmentName(res.headers.get("content-disposition")) ?? `printloom.${format}`;
       a.click();
       URL.revokeObjectURL(a.href);
     });
@@ -89,7 +90,7 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
         </nav>
         <div className="min-w-0 flex-1 basis-40 md:order-1 md:max-w-[300px]">
           <input value={title} onChange={(e) => onTitle(e.target.value)} aria-label="Product title" className="block w-full truncate rounded-lg px-2 text-[16px] max-md:-ml-1 max-md:px-1 font-semibold tracking-tight hover:bg-brand-50" />
-          <span className={`block truncate px-2 text-[12px] leading-4 max-md:px-0 ${["error", "refused", "conflict"].includes(status) ? "text-alert" : "text-muted"}`} data-testid="save-status" role="status">{STATUS[status]}</span>
+          <span className={`block truncate px-2 text-[12px] leading-4 max-md:px-0 ${["error", "refused", "signed-out", "gone", "conflict"].includes(status) ? "text-alert" : "text-muted"}`} data-testid="save-status" role="status">{STATUS[status]}</span>
         </div>
         <span className="flex md:order-3">
           <button type="button" className="btn btn-ghost btn-icon" onClick={undo} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={17} /></button>

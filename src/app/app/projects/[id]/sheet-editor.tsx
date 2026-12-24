@@ -7,6 +7,7 @@ import { addr, colName, parseRange } from "@/lib/sheet/types";
 import { evaluateSpec, isErrorValue, type CellValue } from "@/lib/sheet/evaluate";
 import { applySheetFix, checkWorkbook, fixAllSheets, type SheetIssue } from "@/lib/sheet/check";
 import { diffSheets, mergeSheets } from "@/lib/sheet/diff";
+import { cellText, typedCell } from "@/lib/sheet/typing";
 import { seriesPalette } from "@/lib/sheet/palette";
 import { useProjectState } from "./use-project-state";
 import { EditorFrame, type Capabilities, type Mode } from "./editor-frame";
@@ -65,7 +66,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
     return () => clearTimeout(t);
   }, [si, sel, mode, saveEditorState]);
 
-  const raw = cell?.f ? `=${cell.f}` : cell?.v === null || cell?.v === undefined ? "" : String(cell.v);
+  const raw = cellText(cell);
   const listFor = (col: number, row: number) => sheet.validations.find((v) => v.kind === "list" && inRange(v.ref, col, row));
 
   const updateSheet = (fn: (s: Sheet) => Sheet) => setSpec((sp) => ({ ...sp, sheets: sp.sheets.map((s, i) => (i === si ? fn(s) : s)) }));
@@ -75,15 +76,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
       const rows = s.rows.map((r) => r.slice());
       while (rows.length <= row) rows.push(Array(s.colWidths.length).fill(null));
       while (rows[row].length <= col) rows[row].push(null);
-      const prev = rows[row][col] ?? { s: "input" as const };
-      let next: Cell;
-      if (text.startsWith("=")) next = { ...prev, f: text.slice(1).trim(), v: undefined };
-      else {
-        const t = text.trim();
-        const num = t !== "" && !Number.isNaN(Number(t.replace(/[,$€£%]/g, ""))) ? Number(t.replace(/[,$€£%]/g, "")) / (t.endsWith("%") ? 100 : 1) : null;
-        next = { ...prev, f: undefined, v: t === "" ? null : num !== null && prev.fmt !== "text" ? num : t };
-      }
-      rows[row][col] = next;
+      rows[row][col] = typedCell(rows[row][col], text, navigator.language === "en-US");
       return { ...s, rows };
     });
   };
@@ -101,7 +94,9 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
     if (e.key === "ArrowDown") go(0, 1);
     else if (e.key === "ArrowUp") go(0, -1);
     else if (e.key === "ArrowLeft") go(-1, 0);
-    else if (e.key === "ArrowRight" || e.key === "Tab") go(1, 0);
+    else if (e.key === "ArrowRight") go(1, 0);
+    // Tab walks along the row and leaves the grid at its end.
+    else if (e.key === "Tab") { if (e.shiftKey ? sel.col > 0 : sel.col < maxC) go(e.shiftKey ? -1 : 1, 0); }
     else if (e.key === "Enter") { e.preventDefault(); setDraft(raw); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }
     else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); writeCell(sel.col, sel.row, ""); }
     else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
@@ -233,7 +228,7 @@ export function SheetEditor({ projectId, initial, version, editorState, caps }: 
                         key={ci}
                         id={`cell-${ri}-${ci}`}
                         onClick={() => { commit(); setSel({ col: ci, row: ri }); }}
-                        onDoubleClick={() => { setSel({ col: ci, row: ri }); setDraft(c?.f ? `=${c.f}` : c?.v == null ? "" : String(c.v)); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }}
+                        onDoubleClick={() => { setSel({ col: ci, row: ri }); setDraft(cellText(c)); setTimeout(() => document.getElementById("pl-cell-input")?.focus(), 0); }}
                         title={c?.f ? `=${c.f}` : undefined}
                         className={`h-7 ${typeof v === "string" && !r[ci + 1] ? "" : "truncate"} whitespace-nowrap border-b border-r border-line px-1.5 ${isNum ? "text-right tabular-nums" : ""} ${selected ? "outline outline-2 -outline-offset-2 outline-brand" : ""} ${err ? "text-alert" : ""} ${flagged.has(`${ci}:${ri}`) ? "flag" : ""}`}
                         style={style}

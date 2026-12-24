@@ -80,6 +80,16 @@ function monthWindow(now: Date): { start: Date; end: Date } {
   return { start, end };
 }
 
+/** The same day `n` months on, or the last day of a shorter month: 31 January, 28 February, 31 March. */
+export function addMonths(from: Date, n: number): Date {
+  const d = new Date(from);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(from.getUTCDate(), last));
+  return d;
+}
+
 /** Pick the subscription that should apply (best active one) and derive the entitlement. */
 export function entitlementFor(subs: SubscriptionLike[], now = new Date()): Entitlement {
   const rank = (s: SubscriptionLike) => (s.plan === "pro" ? 2 : 1);
@@ -94,16 +104,10 @@ export function entitlementFor(subs: SubscriptionLike[], now = new Date()): Enti
   let periodStart = active.currentPeriodStart;
   let periodEnd = active.currentPeriodEnd;
   if (active.interval === "year") {
-    periodStart = new Date(active.currentPeriodStart);
-    while (true) {
-      const next = new Date(periodStart);
-      next.setUTCMonth(next.getUTCMonth() + 1);
-      if (next.getTime() > now.getTime()) {
-        periodEnd = next;
-        break;
-      }
-      periodStart = next;
-    }
+    let n = 1;
+    while (addMonths(active.currentPeriodStart, n).getTime() <= now.getTime()) n++;
+    periodStart = addMonths(active.currentPeriodStart, n - 1);
+    periodEnd = addMonths(active.currentPeriodStart, n);
   }
   return {
     plan: PLANS[active.plan],

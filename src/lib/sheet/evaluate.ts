@@ -176,7 +176,7 @@ function normalize(r: unknown): CellValue {
 }
 
 export function isErrorValue(v: CellValue): boolean {
-  return typeof v === "string" && /^#[A-Z/0!?]+/.test(v);
+  return typeof v === "string" && /^#(NULL!|DIV\/0!|VALUE!|REF!|NAME\?|NUM!|N\/A|ERROR|CIRCULAR|DEPTH|LIMIT)/.test(v);
 }
 
 export { excelSerialToDate, dateToSerial };

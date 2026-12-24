@@ -47,7 +47,7 @@ describe("personalised runs", () => {
     expect((await items(b.id)).map((i) => [i.status, i.note])).toEqual([["ok", null], ["ok", null], ["problem", "No name"]]);
     const zip = await JSZip.loadAsync(await readFile(batchFile(b)));
     expect(Object.keys(zip.files)).toEqual(["card-0.pdf", "card-1.pdf", "card-2.pdf"]);
-    expect((await PDFDocument.load(await zip.file("card-1.pdf")!.async("uint8array"))).getTitle()).toBeDefined();
+    expect((await PDFDocument.load(await zip.file("card-1.pdf")!.async("uint8array"))).getTitle()).toBe("Card for Bo");
     expect((await listBatches(user.id, project.id))[0]).toMatchObject({ done: 3, problems: 1 });
     expect(await getBatch((await makeUser().then(async (o) => { await dropUser(o.id); return o; })).id, b.id)).toBeNull();
   });
@@ -56,7 +56,8 @@ describe("personalised runs", () => {
     if (!up) ctx.skip();
     const b = await batch(Array.from({ length: 12 }, (_, i) => `Guest ${i}`), { output: "pdf" });
     await runBatch(b.id);
-    expect((await PDFDocument.load(await readFile(batchFile(b)))).getPageCount()).toBe(12);
+    const all = await PDFDocument.load(await readFile(batchFile(b)));
+    expect([all.getPageCount(), all.getTitle()]).toEqual([12, "Card for"]);
   });
 
   it("carries on after a crash without printing finished copies again, and gives up in the end", async (ctx) => {

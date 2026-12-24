@@ -2,7 +2,7 @@ import type { Block, DocSpec, Page, PrintSettings } from "./types";
 import { BLOCK_LABELS, DEFAULT_PRINT, blankBlock, newId } from "./types";
 import { contrast, readable } from "./color";
 import { neededScale, overflowing, type PageBox } from "./measure";
-import { textsOf, tokensIn, withSamples } from "./text";
+import { mapText, textsOf, tokensIn, withSamples } from "./text";
 
 /**
  * Print checks. Rules read the document and the browser's own layout; every fix is a
@@ -29,11 +29,26 @@ const PLACEHOLDERS = new Set(
 );
 const isPlaceholder = (s: string) => PLACEHOLDERS.has(s) || /lorem ipsum/i.test(s);
 
+/** The block without its placeholder text, or nothing when that was all it said. */
+function withoutPlaceholder(b: Block): Block[] {
+  const mine = (items: string[]) => items.filter((x) => !isPlaceholder(x));
+  switch (b.type) {
+    case "heading": case "paragraph": case "quote": return isPlaceholder(b.text) ? [] : [mapText(b, blank)];
+    case "list": case "checklist": { const items = mine(b.items); return items.length ? [{ ...b, items }] : []; }
+    case "tracker": { const rows = mine(b.rows); return rows.length ? [mapText({ ...b, rows }, blank) as Block] : []; }
+    case "callout": return isPlaceholder(b.text) && (!b.title || b.title === "Tip" || isPlaceholder(b.title)) ? [] : [mapText(b, blank)];
+    default: return [mapText(b, blank)];
+  }
+}
+const blank = (s: string) => (isPlaceholder(s) ? "" : s);
+
 export function checkDocument({ spec, layout, images = {}, today = new Date() }: CheckInput): Issue[] {
   const print = spec.print ?? DEFAULT_PRINT;
   const issues: Issue[] = [];
   const known = new Set((spec.variables ?? []).filter((v) => v.sample.trim()).map((v) => v.name));
   const boxes = new Map(layout.map((p) => [p.id, p]));
+  const untitled = tokensIn(spec.title).find((n) => !known.has(n));
+  if (untitled) issues.push({ id: "variable:title", rule: "variable", severity: "error", title: `{{${untitled}}} has no value`, detail: "The title would be printed with the code in it." });
 
   spec.pages.forEach((page, i) => {
     const on = `Page ${i + 1}`;
@@ -58,7 +73,7 @@ export function checkDocument({ spec, layout, images = {}, today = new Date() }:
         if (!b.assetId) {
           issues.push({ id: `missing-image:${b.id}`, rule: "missing-image", severity: "error", ...at, title: `Empty image on page ${i + 1}`, detail: "A grey box would be printed.", fix: "Remove it" });
         } else {
-          const r = resolution(b, box, images[b.assetId]);
+          const r = resolution(b, box, images[b.assetId], page.fit);
           const need = MIN_DPI[print.target];
           if (r && r.dpi < need) {
             const width = Math.floor(((b.widthPct ?? 100) * r.dpi) / need);
@@ -111,7 +126,7 @@ export function applyFix({ spec, layout, images = {}, today = new Date() }: Chec
         ...p,
         blocks: p.blocks.map((b) => {
           if (b.id !== issue.blockId || b.type !== "image" || !b.assetId) return b;
-          const r = resolution(b, layout.find((x) => x.id === p.id), images[b.assetId]);
+          const r = resolution(b, layout.find((x) => x.id === p.id), images[b.assetId], p.fit);
           if (!r) return b;
           const k = Math.min(1, r.dpi / MIN_DPI[print.target]);
           return { ...b, widthPct: Math.max(20, Math.floor((b.widthPct ?? 100) * k)), height: Math.max(40, Math.floor(b.height * k)) };
@@ -125,7 +140,8 @@ export function applyFix({ spec, layout, images = {}, today = new Date() }: Chec
       const next = pairs.filter((p) => p.color === color).reduce((c, p) => readable(c, p.on, p.min), spec.theme.palette[color]);
       return { ...spec, theme: { ...spec.theme, palette: { ...spec.theme.palette, [color]: next } } };
     }
-    case "placeholder": case "missing-image": return dropBlock();
+    case "placeholder": return onPage((p) => ({ ...p, blocks: p.blocks.flatMap((b) => (b.id === issue.blockId ? withoutPlaceholder(b) : [b])) }));
+    case "missing-image": return dropBlock();
     case "blank-page": return spec.pages.length > 1 ? { ...spec, pages: spec.pages.filter((p) => p.id !== issue.pageId) } : spec;
     case "old-calendar": {
       const shift = calendarShift(spec, today);
@@ -214,10 +230,10 @@ function fixOverflow(page: Page, box: PageBox): Page[] {
 }
 
 // ── images, colour, calendars ────────────────────────────────────────
-function resolution(b: Extract<Block, { type: "image" }>, box: PageBox | undefined, size: ImageSizes[string]): { dpi: number } | null {
+function resolution(b: Extract<Block, { type: "image" }>, box: PageBox | undefined, size: ImageSizes[string], fit = 1): { dpi: number } | null {
   const at = box?.blocks.find((x) => x.id === b.id);
   if (!at || !size?.width || !size.height) return null; // vector art has no resolution
-  const w = (at.right - at.left) * ((b.widthPct ?? 100) / 100), h = b.height / 96;
+  const w = (at.right - at.left) * ((b.widthPct ?? 100) / 100), h = (b.height * fit) / 96;
   // object-fit: cover enlarges the image until both sides are filled.
   return { dpi: Math.min(size.width / w, size.height / h) };
 }

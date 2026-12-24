@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import { activityLabel } from "@/lib/activity-labels";
 import { getAccount } from "@/lib/billing/entitlements";
 import { formatPrice } from "@/lib/billing/plans";
+import { isUuid } from "@/lib/names";
 import { date, dateTime } from "@/lib/time";
 import { Activity, CreditCard, FileStack } from "lucide-react";
 import { Figures, Status, usd } from "@/components/admin-ui";
@@ -18,7 +19,7 @@ function Flag({ userId, flag, label }: { userId: string; flag: string; label: st
 
 export default async function CustomerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const [user] = await db.select().from(schema.users).where(eq(schema.users.id, id));
   if (!user) notFound();
   const p = schema.projects;

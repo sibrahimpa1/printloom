@@ -7,6 +7,7 @@ import { db, schema } from "../db";
 import { env } from "../env";
 import { inlineImages } from "../storage";
 import { personalise } from "../doc/personalise";
+import { runTitle } from "../doc/text";
 import { docSpecSchema, type DocSpec } from "../doc/types";
 import { withLayout } from "../export/measure";
 import { pagePdf } from "../export/pdf";
@@ -89,7 +90,7 @@ async function zip(id: string, rows: Row[]): Promise<Uint8Array> {
 
 async function merge(id: string, rows: Row[], spec: DocSpec): Promise<Uint8Array> {
   const out = await PDFDocument.create();
-  out.setTitle(spec.title);
+  out.setTitle(runTitle(spec));
   for (const r of rows) {
     const copy = await PDFDocument.load(await readFile(copyPath(id, r.position)));
     for (const p of await out.copyPages(copy, copy.getPageIndices())) out.addPage(p);

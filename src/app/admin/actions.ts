@@ -8,6 +8,7 @@ import { db, schema } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth/session";
 import { shareAssets } from "@/lib/storage";
 import type { DocSpec } from "@/lib/doc/types";
+import { isUuid } from "@/lib/names";
 import { logActivity } from "@/lib/activity";
 
 // Every admin mutation re-checks the role server-side and is written to the activity log.
@@ -58,7 +59,7 @@ export async function templateFromProjectAction(form: FormData) {
   const admin = await requireAdmin();
   // Your own products only: a customer's work is never publishable from here.
   const projectId = String(form.get("projectId")).trim();
-  const [p] = /^[0-9a-f-]{36}$/.test(projectId) ? await db.select().from(schema.projects).where(and(eq(schema.projects.id, projectId), eq(schema.projects.userId, admin.id))) : [];
+  const [p] = isUuid(projectId) ? await db.select().from(schema.projects).where(and(eq(schema.projects.id, projectId), eq(schema.projects.userId, admin.id))) : [];
   if (!p?.spec) redirect("/admin/templates?error=project-not-found");
   if (p.kind === "document") await shareAssets(p.spec as DocSpec);
   const title = String(form.get("title") || p.title).slice(0, 120);

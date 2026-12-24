@@ -4,6 +4,7 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import { env } from "./env";
 import { db, schema } from "./db";
 import { MAX_ASSET_BYTES, NOT_AN_IMAGE, TOO_BIG, sniffImage } from "./image";
+import { isUuid } from "./names";
 import type { DocSpec } from "./doc/types";
 
 /**
@@ -35,7 +36,7 @@ export async function saveAsset(userId: string, data: Buffer, name: string) {
 
 /** Read an asset on behalf of a user: their own, or one that ships with a published template. */
 export async function readAssetFor(userId: string, id: string) {
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db.select().from(schema.assets).where(eq(schema.assets.id, id));
   if (!row || (row.userId !== userId && !row.shared)) return null;
   const data = await readFile(pathFor(id)).catch(() => null);

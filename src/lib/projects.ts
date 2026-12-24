@@ -7,6 +7,7 @@ import { getAccount, reserveCredits } from "./billing/entitlements";
 import { enqueueGeneration } from "./jobs/queue";
 import { logActivity } from "./activity";
 import { allow } from "./rate-limit";
+import { isUuid } from "./names";
 
 export { UserFacingError };
 
@@ -39,7 +40,7 @@ export async function startGeneration(user: User, input: unknown): Promise<strin
 }
 
 export async function getOwnedProject(user: Pick<User, "id" | "role">, id: string) {
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [p] = await db.select().from(schema.projects).where(and(eq(schema.projects.id, id), eq(schema.projects.userId, user.id), isNull(schema.projects.deletedAt)));
   return p ?? null;
 }

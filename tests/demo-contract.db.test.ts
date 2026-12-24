@@ -19,6 +19,7 @@ import * as copy from "@/app/api/projects/[id]/copy/route";
 import * as batches from "@/app/api/projects/[id]/batches/route";
 import * as exporting from "@/app/api/projects/[id]/export/route";
 import * as assets from "@/app/api/assets/route";
+import { attachmentName } from "@/lib/names";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
 import { createApi } from "../demo/api";
@@ -107,9 +108,10 @@ describe("the demo's stand-in for the API", () => {
     await say("bad position", "PATCH", "", { version: 3, editorState: { mode: { deep: 1 } } });
     await say("not JSON", "PATCH", "", "{");
     await say("too large", "PATCH", "", { version: 3, title: "x".repeat(3_000_001) });
+    await say("what a database can't hold", "PATCH", "", { version: 3, spec: doc([{ id: "a", type: "paragraph", text: "A\u0000B \ud83d" }], { title: "" }), editorState: { mode: "\u0000edit" } });
     await say("read again", "GET");
     await say("history", "GET", "/versions");
-    expect(said).toEqual(["read: 200", "position only: 200", "save: 200", "stale save: 409", "title only: 200", "bad spec: 400", "wrong kind: 400", "bad position: 400", "not JSON: 400", "too large: 413", "read again: 200", "history: 200"]);
+    expect(said).toEqual(["read: 200", "position only: 200", "save: 200", "stale save: 409", "title only: 200", "bad spec: 400", "wrong kind: 400", "bad position: 400", "not JSON: 400", "too large: 413", "what a database can't hold: 200", "read again: 200", "history: 200"]);
   });
 
   it("names, opens and copies versions like the server", async (c) => {
@@ -153,8 +155,18 @@ describe("the demo's stand-in for the API", () => {
       return new Request("http://localhost/api/assets", { method: "POST", body: form });
     };
     const said: unknown[] = [];
-    for (const [what, data] of [["png", png], ["page", Buffer.from("<html>".repeat(20))], ["svg", Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")], ["too big", Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)])], ["none", null]] as const) said.push((await both(what, upload(data)))[2]);
-    expect(said).toEqual([200, 415, 200, 415, 400]);
+    for (const [what, data] of [["png", png], ["page", Buffer.from("<html>".repeat(20))], ["svg", Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>")], ["too big", Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)])], ["far too big", Buffer.concat([png, Buffer.alloc(6 * 1024 * 1024)])], ["none", null]] as const) said.push((await both(what, upload(data)))[2]);
+    expect(said).toEqual([200, 415, 200, 415, 413, 400]);
+  });
+
+  it("answers a made-up address and a title in another alphabet like the server", async (c) => {
+    if (!up) c.skip();
+    const { both, send, demo, id } = await pair(doc([], { title: "Наша кухиња" }));
+    expect((await both("made-up id", send("GET"), "-".repeat(36) as typeof id))[2]).toBe(404);
+    const ask = send("GET", "/export?format=docx");
+    const names = [await server(ask(id)), await demo.fetch(ask(id))].map((r) => r.headers.get("content-disposition"));
+    expect(names[1]).toBe(names[0]);
+    expect(attachmentName(names[0])).toBe("наша-кухиња.docx");
   });
 
   it("makes the same Word and Excel files", async (c) => {

@@ -178,10 +178,13 @@ export function mergeDocuments(base: DocSpec, mine: DocSpec, theirs: DocSpec): M
     return out;
   };
   const blockLabel = (b: Block) => BLOCK_LABELS[b.type];
-  const pages = mergeList<Page>(base.pages, mine.pages, theirs.pages, (b, m, t) => ({
+  const merged = mergeList<Page>(base.pages, mine.pages, theirs.pages, (b, m, t) => ({
     ...(pick({ ...b, blocks: [] } as unknown as Page, { ...m, blocks: [] }, { ...t, blocks: [] }, "Page layout")),
     blocks: mergeList(b?.blocks ?? [], m.blocks, t.blocks, (bb, mm, tt) => (bb ? pick(bb, mm, tt, blockLabel(mm)) : mm), blockLabel),
   }), () => "Page");
+  // Each tab may have deleted the pages the other one kept.
+  if (!merged.length) conflicts.push("Page");
+  const pages = merged.length ? merged : mine.pages;
   const theme = Object.fromEntries(Object.keys(mine.theme).map((k) => [k, pick(base.theme[k as "styleId"], mine.theme[k as "styleId"], theirs.theme[k as "styleId"], "Design")])) as unknown as DocSpec["theme"];
   return {
     spec: { ...mine, title: pick(base.title, mine.title, theirs.title, "Title"), theme, print: pick(base.print, mine.print, theirs.print, "Print settings"), variables: pick(base.variables, mine.variables, theirs.variables, "Variables"), pages },

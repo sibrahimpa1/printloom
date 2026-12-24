@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "../db";
-import { PLANS, type Interval } from "./plans";
+import { PLANS, addMonths, type Interval } from "./plans";
 
 /**
  * Demo billing — used only when STRIPE_SECRET_KEY is empty, so the paywall,
@@ -10,9 +10,7 @@ import { PLANS, type Interval } from "./plans";
  */
 export async function startDemoSubscription(userId: string, plan: "creator" | "pro", interval: Interval) {
   const now = new Date();
-  const end = new Date(now);
-  if (interval === "month") end.setUTCMonth(end.getUTCMonth() + 1);
-  else end.setUTCFullYear(end.getUTCFullYear() + 1);
+  const end = addMonths(now, interval === "month" ? 1 : 12);
   await db.update(schema.subscriptions).set({ status: "canceled", updatedAt: now }).where(and(eq(schema.subscriptions.userId, userId), eq(schema.subscriptions.demo, true)));
   await db.insert(schema.subscriptions).values({
     id: `demo_${randomUUID()}`, userId, status: "active", plan, interval, amountCents: PLANS[plan].priceCents[interval],

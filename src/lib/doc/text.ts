@@ -1,3 +1,4 @@
+import { plain } from "../names";
 import type { Block, DocSpec } from "./types";
 
 /** Every piece of customer-visible text in a block, passed through `fn`. */
@@ -26,10 +27,14 @@ export function textsOf(b: Block): string[] {
 
 const TOKEN = /\{\{\s*([^{}]{1,60}?)\s*\}\}/g;
 
+/** What a stored variable name looks like: letters of any alphabet, digits and underscores. */
+export const VARIABLE = /^\p{L}[\p{L}\p{M}\p{N}_]{0,39}$/u;
+
 /** "First name" and "first_name" are the same variable. */
 export function variableName(raw: string): string {
-  const s = raw.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
-  return /^[a-z]/.test(s) ? s : s ? `v_${s}`.slice(0, 40) : "";
+  const s = plain(raw).replace(/[^\p{L}\p{M}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "");
+  const cut = (x: string) => [...x].slice(0, 40).join("").replace(/_+$/, "");
+  return /^\p{L}/u.test(s) ? cut(s) : s ? cut(`v_${s}`) : "";
 }
 
 export function tokensIn(text: string): string[] {
@@ -57,3 +62,6 @@ export const sampleValues = (spec: DocSpec): Record<string, string> => Object.fr
 
 /** The document as a customer sees it: variables replaced by their sample values. */
 export const withSamples = (spec: DocSpec): DocSpec => (spec.variables?.length ? fillDocument(spec, sampleValues(spec)) : spec);
+
+/** The name of a whole run, which belongs to no single customer: the title without its variables. */
+export const runTitle = (spec: DocSpec): string => spec.title.replace(TOKEN, "").replace(/\s+/g, " ").trim() || "Copies";

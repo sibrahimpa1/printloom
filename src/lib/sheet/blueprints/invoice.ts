@@ -73,14 +73,14 @@ export const invoiceBlueprint: Blueprint<InvoiceContent> = {
     for (let k = 0; k < ITEM_ROWS; k++) {
       const r = s + k;
       const it = c.items[k];
-      i.row(`A${r}`, [it ? t(it.description, "input") : { v: null, s: "input" }, it ? n(it.qty, "number") : { v: null, s: "input", fmt: "number" }, it ? n(it.rate, "currency") : { v: null, s: "input", fmt: "currency" }, f(`IF(B${r}="","",B${r}*C${r})`, "currency")]);
+      i.row(`A${r}`, [it ? t(it.description, "input") : { v: null, s: "input" }, it ? n(it.qty, "number") : { v: null, s: "input", fmt: "number" }, it ? n(it.rate, "currency") : { v: null, s: "input", fmt: "currency" }, f(`IF(B${r}="","",ROUND(B${r}*C${r},2))`, "currency")]);
     }
     const sub = e + 2;
     i.row(`C${sub}`, [t("Subtotal", "label"), f(`SUM(D${s}:D${e})`, "currency")]);
     i.row(`C${sub + 1}`, [t("Discount %", "label"), n(c.discountPercent / 100, "percent")]);
-    i.row(`C${sub + 2}`, [t("Discount", "label"), f(`-D${sub}*D${sub + 1}`, "currency")]);
+    i.row(`C${sub + 2}`, [t("Discount", "label"), f(`-ROUND(D${sub}*D${sub + 1},2)`, "currency")]);
     i.row(`C${sub + 3}`, [t("Tax %", "label"), n(c.taxPercent / 100, "percent")]);
-    i.row(`C${sub + 4}`, [t("Tax", "label"), f(`(D${sub}+D${sub + 2})*D${sub + 3}`, "currency")]);
+    i.row(`C${sub + 4}`, [t("Tax", "label"), f(`ROUND((D${sub}+D${sub + 2})*D${sub + 3},2)`, "currency")]);
     i.row(`C${sub + 5}`, [t("Total due", "total"), f(`D${sub}+D${sub + 2}+D${sub + 4}`, "currency", "total")]);
     i.set(`A${sub}`, t("Notes", "section"));
     i.set(`A${sub + 1}`, t(c.notes, "note"));

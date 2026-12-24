@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "./db";
+import { isUuid } from "./names";
 import { AUTO_EVERY_MINUTES, KEEP_AUTOMATIC, MAX_NAMED, copyTitle } from "./project-rules";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -25,7 +26,7 @@ export const listVersions = (projectId: string) =>
   db.select({ id: t.id, name: t.name, number: t.number, createdAt: t.createdAt }).from(t).where(eq(t.projectId, projectId)).orderBy(desc(t.createdAt)).limit(100);
 
 export async function getVersion(projectId: string, id: string) {
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db.select().from(t).where(and(eq(t.id, id), eq(t.projectId, projectId)));
   return row ?? null;
 }

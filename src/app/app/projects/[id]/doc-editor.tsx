@@ -117,9 +117,11 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
   // ── checks ─────────────────────────────────────────────────────────
   const fix = async (work: () => Promise<DocSpec>) => {
     setFixing(true);
-    const next = await work();
-    if (next !== spec) replace(next);
-    setFixing(false);
+    try {
+      const next = await work();
+      // Measuring takes a while on a long product; anything typed meanwhile stays.
+      if (next !== spec) replace((now) => (now === spec ? next : mergeDocuments(spec, now, next).spec));
+    } finally { setFixing(false); }
   };
   const fixOne = (i: Issue) => fix(async () => applyFix({ spec, layout: await measure(shown), images }, i));
   const fixEvery = () => fix(async () => (await fixAll(spec, measure, { images })).spec);

@@ -5,6 +5,7 @@ import type { TemplateSeed } from "../src/lib/demo-data";
 import type { DocSpec } from "../src/lib/doc/types";
 import { MAX_ASSET_BYTES, NOT_AN_IMAGE, TOO_BIG, sniffImage } from "../src/lib/image";
 import { AUTO_EVERY_MINUTES, FILE_TYPES, KEEP_AUTOMATIC, MAX_NAMED, MAX_SPEC_BYTES, TOO_MANY_NAMED, copyTitle, fileSlug, nameSchema, patchSchema, refusedSpec, savedTitle, validateSpec } from "../src/lib/project-rules";
+import { attachment, storable } from "../src/lib/names";
 import type { SheetSpec } from "../src/lib/sheet/types";
 import type { Asset, Project, Store, Version } from "./store";
 
@@ -93,13 +94,13 @@ export function createApi(store: Store, onImage: (a: Asset) => void = () => {}) 
     const data = format === "xlsx"
       ? await (await import("../src/lib/sheet/xlsx")).buildXlsx(p.spec as SheetSpec)
       : await (await import("../src/lib/export/docx")).renderDocx(p.spec as DocSpec, async (id) => (await store.get("assets", id)) ?? null);
-    return new Response(new Uint8Array(data), { headers: { "content-type": FILE_TYPES[format as "docx"], "content-disposition": `attachment; filename="${fileSlug(p.title)}.${format}"` } });
+    return new Response(new Uint8Array(data), { headers: { "content-type": FILE_TYPES[format as "docx"], "content-disposition": attachment(`${fileSlug(p.title)}.${format}`) } });
   }
 
   async function upload(req: Request) {
     const file = (await req.formData().catch(() => null))?.get("file");
     if (!(file instanceof File)) return fail("No file", 400);
-    if (file.size > MAX_ASSET_BYTES) return fail(TOO_BIG, 415);
+    if (file.size > MAX_ASSET_BYTES) return fail(TOO_BIG, file.size > MAX_ASSET_BYTES + 64 * 1024 ? 413 : 415);
     const data = new Uint8Array(await file.arrayBuffer()), info = sniffImage(data);
     if (!info) return fail(NOT_AN_IMAGE, 415);
     const asset = { id: crypto.randomUUID(), ...info, data };
@@ -159,6 +160,6 @@ function parse(text: string): unknown {
   try { return JSON.parse(text); } catch { return undefined; }
 }
 function read<T>(schema: z.ZodType<T>, text: string): { data: T; error?: undefined } | { error: Response } {
-  const json = parse(text), body = schema.safeParse(json);
+  const json = storable(parse(text)), body = schema.safeParse(json);
   return body.success ? { data: body.data } : { error: fail(json === undefined ? "Invalid request" : body.error.issues[0].message, 400) };
 }
