@@ -1,53 +1,49 @@
 /**
- * Captures the README screenshots from a running instance (default http://localhost:3200)
- * with the system Chrome. Logs in with the local E2E customer and the seeded admin
- * from .env. Usage: npm run screenshots
+ * Captures the README screenshots from a freshly seeded local copy (default http://localhost:3200).
+ * Logs in as the demo customer from .env. Usage: npm run screenshots
  */
 import "dotenv/config";
 import { mkdirSync } from "node:fs";
-import { chromium, type Page } from "playwright-core";
+import { chromium } from "playwright-core";
 import { chromePath } from "../src/lib/export/pdf";
 
 const BASE = process.env.SCREENSHOT_URL ?? "http://localhost:3200";
 const OUT = "docs/screenshots";
 mkdirSync(OUT, { recursive: true });
 
-async function login(page: Page, email: string, password: string) {
-  await page.goto(`${BASE}/login`);
-  await page.fill('input[name="email"]', email);
-  await page.fill('input[name="password"]', password);
-  await Promise.all([page.waitForURL((u) => !u.pathname.startsWith("/login")), page.click('button:has-text("Log in")')]);
-}
-
-async function shot(page: Page, path: string, name: string, wait = 1200) {
-  await page.goto(`${BASE}${path}`, { waitUntil: "networkidle" });
+const browser = await chromium.launch({ executablePath: chromePath(), headless: true });
+const page = await (await browser.newContext({ viewport: { width: 1400, height: 880 } })).newPage();
+const shot = async (name: string, wait = 900) => {
   await page.waitForTimeout(wait);
   await page.screenshot({ path: `${OUT}/${name}.png` });
-  console.log(`✓ ${name}`);
-}
+  console.log(`Saved ${name}`);
+};
+const open = async (title: string, mode?: string) => {
+  await page.goto(`${BASE}/app`);
+  await page.getByRole("link", { name: title }).click();
+  const button = page.getByRole("navigation", { name: "Editor" }).getByRole("button", { name: mode ?? "Edit" });
+  await button.click({ timeout: 30_000 });
+};
 
-const browser = await chromium.launch({ executablePath: chromePath(), headless: true });
-const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-const page = await ctx.newPage();
+await page.goto(`${BASE}/login`);
+await page.fill('input[name="email"]', process.env.E2E_USER_EMAIL!);
+await page.fill('input[name="password"]', process.env.E2E_USER_PASSWORD!);
+await Promise.all([page.waitForURL((u) => u.pathname === "/app"), page.click("form button")]);
+await page.waitForLoadState("networkidle");
+await shot("products");
 
-await shot(page, "/", "landing");
-await shot(page, "/pricing", "pricing");
-await shot(page, "/templates", "templates");
+await open("Quiet weekend workbook", "Check");
+await page.getByRole("button", { name: /Page 3 runs off/ }).click();
+await shot("check", 1500);
+await page.getByRole("navigation", { name: "Editor" }).getByRole("button", { name: "Versions" }).click();
+await page.getByRole("button", { name: /^Sent to Ines/ }).click();
+await shot("versions", 1500);
 
-await login(page, process.env.E2E_USER_EMAIL!, process.env.E2E_USER_PASSWORD!);
-await shot(page, "/app", "dashboard");
-await shot(page, "/app/new", "generator");
-const projects = await page.$$eval('a[href^="/app/projects/"]', (as) => as.map((a) => (a as HTMLAnchorElement).getAttribute("href")!));
-const docHref = process.env.SCREENSHOT_DOC ? `/app/projects/${process.env.SCREENSHOT_DOC}` : undefined;
-const sheetHref = process.env.SCREENSHOT_SHEET ? `/app/projects/${process.env.SCREENSHOT_SHEET}` : undefined;
-if (docHref ?? projects[1]) await shot(page, (docHref ?? projects[1])!, "editor-document", 2500);
-if (sheetHref ?? projects[0]) await shot(page, (sheetHref ?? projects[0])!, "editor-spreadsheet", 2500);
-await shot(page, "/app/billing", "billing");
+await open("Orchard supper", "Personalise");
+await page.getByRole("button", { name: "Try a sample list" }).click();
+await shot("personalise", 4000);
 
-await ctx.clearCookies();
-await login(page, process.env.SEED_ADMIN_EMAIL!, process.env.SEED_ADMIN_PASSWORD!);
-await shot(page, "/admin", "admin-overview");
-await shot(page, "/admin/usage", "admin-usage");
-await shot(page, "/admin/customers", "admin-customers");
+await open("Household budget", "Check");
+await shot("formulas");
 
 await browser.close();
