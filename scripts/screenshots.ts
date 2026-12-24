@@ -43,6 +43,9 @@ await open("Orchard supper", "Personalise");
 await page.getByRole("button", { name: "Try a sample list" }).click();
 await shot("personalise", 4000);
 
+await page.getByRole("navigation", { name: "Editor" }).getByRole("button", { name: "Print" }).click();
+await shot("sheets", 2000);
+
 await open("Household budget", "Check");
 await shot("formulas");
 

@@ -72,7 +72,11 @@ export const pageSchema = z.object({
 export const variableSchema = z.object({ name: z.string().regex(VARIABLE, "Use letters, numbers and underscores"), sample: z.string().max(300) });
 
 /** Where the file will be printed. It decides bleed, minimum resolution and which checks matter. */
-export const printSchema = z.object({ target: z.enum(["home", "shop", "screen"]), bleed: z.boolean(), marks: z.boolean() });
+export const printSchema = z.object({
+  target: z.enum(["home", "shop", "screen"]), bleed: z.boolean(), marks: z.boolean(),
+  /** How pages share a sheet of paper. "double" is the next paper size up. */
+  layout: z.object({ kind: z.enum(["booklet", "two", "four"]), paper: z.enum(["same", "double"]), sides: z.union([z.literal(1), z.literal(2)]), copies: z.number().int().min(1).max(500) }).optional(),
+});
 
 export const docSpecSchema = z.object({
   version: z.literal(1),
@@ -89,6 +93,7 @@ export const docSpecSchema = z.object({
 
 export type Variable = z.infer<typeof variableSchema>;
 export type PrintSettings = z.infer<typeof printSchema>;
+export type PrintLayout = NonNullable<PrintSettings["layout"]>;
 export const DEFAULT_PRINT: PrintSettings = { target: "home", bleed: false, marks: false };
 export type Palette = z.infer<typeof paletteSchema>;
 export type Theme = z.infer<typeof themeSchema>;

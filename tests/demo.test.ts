@@ -90,7 +90,7 @@ describe("the demo in the browser", () => {
   });
 
   it("prints every copy from the top of a sheet, with customer text escaped", () => {
-    const html = renderCopiesHtml([doc([{ id: "a", type: "paragraph", text: "<img src=x>" }]), doc()], {});
+    const html = renderCopiesHtml([doc([{ id: "a", type: "paragraph", text: "<img src=x>" }]), doc()], "Cards", {});
     expect(html.match(/class="doc"/g)).toHaveLength(2);
     expect(html).toContain(".doc + .doc { break-before: page; }");
     expect(html).toContain("&lt;img src=x&gt;");

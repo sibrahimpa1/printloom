@@ -4,11 +4,12 @@ import { getUser } from "@/lib/auth/session";
 import { getOwnedProject } from "@/lib/projects";
 import { getAccount } from "@/lib/billing/entitlements";
 import { can } from "@/lib/billing/plans";
-import { renderPdf } from "@/lib/export/pdf";
+import { renderPdf, renderSheetsPdf } from "@/lib/export/pdf";
 import { renderDocx } from "@/lib/export/docx";
 import { buildXlsx } from "@/lib/sheet/xlsx";
 import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
+import { LAYOUT_FILE, MAX_SHEET_PAGES, TOO_MANY_PAGES, layoutOf } from "@/lib/doc/impose";
 import { BusyError } from "@/lib/export/gate";
 import { inlineImages, readAssetFor } from "@/lib/storage";
 import { FILE_TYPES, fileSlug } from "@/lib/project-rules";
@@ -28,6 +29,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!format || !Object.hasOwn(FILE_TYPES, format)) return NextResponse.json({ error: "Unknown format" }, { status: 400 });
   if ((format === "xlsx") !== (p.kind === "spreadsheet")) return NextResponse.json({ error: "Format not available for this product" }, { status: 400 });
 
+  const sheets = format === "pdf" && new URL(req.url).searchParams.get("sheets") === "1" ? layoutOf(p.spec as DocSpec) : null;
+  if (sheets && (p.spec as DocSpec).pages.length * sheets.copies > MAX_SHEET_PAGES) return NextResponse.json({ error: TOO_MANY_PAGES }, { status: 400 });
+
   // Paywall: downloads are a paid feature, enforced on the server.
   const acc = await getAccount(user);
   if (!can(acc.entitlement, "export")) {
@@ -38,7 +42,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   let body: Uint8Array;
   try {
-    if (format === "pdf") body = await renderPdf(p.spec as DocSpec, await inlineImages(p.spec as DocSpec, user.id));
+    if (format === "pdf") body = await (sheets ? renderSheetsPdf : renderPdf)(p.spec as DocSpec, await inlineImages(p.spec as DocSpec, user.id));
     else if (format === "docx") body = await renderDocx(p.spec as DocSpec, (id) => readAssetFor(user.id, id));
     else body = await buildXlsx(p.spec as SheetSpec);
   } catch (e) {
@@ -52,7 +56,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   return new NextResponse(new Uint8Array(body), {
     headers: {
       "content-type": FILE_TYPES[format],
-      "content-disposition": attachment(`${fileSlug(p.title)}.${format}`),
+      "content-disposition": attachment(`${fileSlug(p.title)}${sheets ? `-${LAYOUT_FILE[sheets.kind]}` : ""}.${format}`),
       "cache-control": "no-store",
     },
   });

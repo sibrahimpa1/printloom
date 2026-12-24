@@ -8,6 +8,8 @@ import type { DocSpec } from "../doc/types";
 import { fontFilesFor } from "../doc/fonts";
 import { withSamples } from "../doc/text";
 import { renderDocHtml, sheetGeometry, PAGE_SIZES } from "../doc/render-html";
+import { layoutOf, planSheets, withoutBleed } from "../doc/impose";
+import { imposePdf } from "./impose";
 import { Gate } from "./gate";
 
 const CANDIDATES = [
@@ -87,6 +89,12 @@ export async function renderPdf(spec: DocSpec, images: Map<string, string> = new
   const size = PAGE_SIZES[spec.theme.pageSize];
   const filled = withSamples(spec);
   return withDocPage(await printHtml(filled, images), { width: Math.round(size.w * 96), height: Math.round(size.h * 96) }, (page) => pagePdf(page, filled));
+}
+
+/** The product on sheets to fold or to cut, as its print layout says. */
+export async function renderSheetsPdf(spec: DocSpec, images: Map<string, string> = new Map()): Promise<Uint8Array> {
+  const layout = layoutOf(spec), pages = await renderPdf(withoutBleed(spec), images);
+  return imposePdf(planSheets(spec.pages.length, layout.copies, layout, spec.theme.pageSize), withSamples(spec).title, pages);
 }
 
 /** Print the open page, and tell the print shop where to cut. */

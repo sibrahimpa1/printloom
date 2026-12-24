@@ -1,4 +1,6 @@
 import type { Block, DocSpec, Page, PrintSettings, Theme } from "./types";
+import type { SheetPlan, Slot } from "./impose";
+import { TICK_IN, ticks, withoutBleed } from "./impose";
 import { fontFaceCss, fontStack } from "./fonts";
 import { fontUrl } from "../urls";
 import { contrast } from "./color";
@@ -280,12 +282,31 @@ export function renderDocBody(spec: DocSpec, opts: RenderOptions): string {
 }
 
 /** Several copies of one design as a single print job, each starting on its own sheet. */
-export function renderCopiesHtml(copies: DocSpec[], opts: Omit<RenderOptions, "mode" | "pages">): string {
+export function renderCopiesHtml(copies: DocSpec[], title: string, opts: Omit<RenderOptions, "mode" | "pages">): string {
   const all = { ...opts, mode: "print" as const };
   const [first] = copies;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(first.title)}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(title)}</title>
 <style>${docCss(first.theme, "print", opts.fontSrc, first.print)}
 .doc + .doc { break-before: page; }</style></head><body>${copies.map((c) => renderDocBody(c, all)).join("")}</body></html>`;
+}
+
+/** A print plan, drawn: each side of each sheet with its pages on it. `only` picks one side, for the preview. */
+export function renderSheetsHtml(copies: DocSpec[], plan: SheetPlan, title: string, opts: Omit<RenderOptions, "mode" | "pages">, only?: { sheet: number; back: boolean }): string {
+  const specs = copies.map(withoutBleed), all = { ...opts, mode: "preview" as const };
+  const marks = ticks(plan).map((t) => `<i class="cut" style="left:${t.x}in;top:${t.y}in;${t.across ? `width:${TICK_IN}in;height:.4pt` : `width:.4pt;height:${TICK_IN}in`}"></i>`).join("");
+  const side = (slots: Slot[], cuts: string) => `<div class="side">${slots.map((s) => {
+    const spec = specs[specs.length === 1 ? 0 : s.copy], page = s.page === null ? undefined : spec?.pages[s.page];
+    return page ? `<div class="slot" style="left:${s.x}in;top:${s.y}in">${renderPage(page, s.page!, spec.pages.length, spec, all)}</div>` : "";
+  }).join("")}${cuts}</div>`;
+  const sides = plan.sheets.flatMap((s, i) => (only && only.sheet !== i ? [] : [...(only?.back ? [] : [side(s.front, marks)]), ...(s.back && (!only || only.back) ? [side(s.back, "")] : [])]));
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${esc(title)}</title>
+<style>${docCss(specs[0].theme, "print", opts.fontSrc, specs[0].print)}
+@page { size: ${plan.w}in ${plan.h}in; margin: 0; }
+.side { position: relative; width: ${plan.w}in; height: ${plan.h}in; overflow: hidden; break-after: page; background: #fff; }
+.side:last-child { break-after: auto; }
+.slot { position: absolute; width: ${plan.page.w}in; height: ${plan.page.h}in; overflow: hidden; }
+.slot > .page { transform: scale(${plan.scale}); transform-origin: 0 0; }
+.cut { position: absolute; background: #000; box-shadow: 0 0 0 .5pt #fff; }</style></head><body>${sides.join("")}</body></html>`;
 }
 
 /**

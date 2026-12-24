@@ -4,14 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import type { DocSpec, Variable } from "@/lib/doc/types";
 import { CsvError, OLD_ENCODINGS, decodeList, fileNames, matchColumns, parseCsv, personalise, rowValues, type Fitted, type OldEncoding, type Table } from "@/lib/doc/personalise";
-import { textsOf, tokensIn, variableName, variablesUsed } from "@/lib/doc/text";
+import { runTitle, textsOf, tokensIn, variableName, variablesUsed } from "@/lib/doc/text";
+import { layoutOf } from "@/lib/doc/impose";
 import type { Measure } from "./layout-frame";
 import type { Capabilities } from "./editor-frame";
 import { PageThumb } from "./thumb";
 import { SAMPLE_LIST } from "./sample-list";
 import { Choice, Field, IconButton, Problem, Text } from "./ui";
 
-export interface Run { id: string; status: "queued" | "running" | "done" | "failed"; output: "zip" | "pdf"; total: number; done: number; problems: number; error: string | null }
+export type Output = "zip" | "pdf" | "sheets";
+export interface Run { id: string; status: "queued" | "running" | "done" | "failed"; output: Output; total: number; done: number; problems: number; error: string | null }
 export interface List { table: Table; mapping: Record<string, number>; /** Set when the file doesn't say which alphabet it uses. */ file?: { data: Uint8Array; guess: OldEncoding } }
 export type Fits = (Fitted | undefined)[];
 
@@ -47,7 +49,7 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
   const [paste, setPaste] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pattern, setPattern] = useState(() => `${spec.title.replace(/\{\{.*?\}\}/g, "").trim()} ${used[0] ? `{{${used[0]}}}` : ""}`.trim());
-  const [output, setOutput] = useState<"zip" | "pdf">("zip");
+  const [output, setOutput] = useState<Output>("zip");
   const [busy, setBusy] = useState(false);
   const { runs, reload } = useRuns(projectId);
 
@@ -73,10 +75,8 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
     setError(null);
     try {
       await save();
-      if (caps.print) { await caps.print(fits.flatMap((f) => (f ? [f.spec] : []))); return setBusy(false); }
-      const rows = list.table.rows.map((_, i) => rowValues(list.table, list.mapping, i));
-      const res = await fetch(`/api/projects/${projectId}/batches`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows, pattern, output }) });
-      if (!res.ok) setError((await res.json().catch(() => null))?.error ?? "The run couldn't start. Try again.");
+      if (caps.print) { await caps.print(fits.flatMap((f) => (f ? [f.spec] : [])), { title: runTitle(spec) }); return setBusy(false); }
+      setError(await startRun(projectId, list, pattern, output));
       await reload();
     } catch { setError("Couldn't reach the server. Try again."); }
     setBusy(false);
@@ -120,7 +120,7 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
             ))}
             {!caps.print && (<><Text label="File name" value={pattern} maxLength={120} onText={setPattern} />
             <p className="truncate text-[13px] text-muted">{fileNames(pattern, [rowValues(list.table, list.mapping, 0)])[0]}.pdf</p>
-            <Choice label="Download as" value={output} options={[["zip", "One PDF each, zipped"], ["pdf", "One PDF for all"]]} onChoose={setOutput} /></>)}
+            <Choice label="Download as" value={output} options={[["zip", "One PDF each, zipped"], ["pdf", "One PDF for all"], ["sheets", `Print sheets, ${LAYOUT_NAME[layoutOf(spec).kind]}`]]} onChoose={setOutput} /></>)}
             {caps.canExport && n <= caps.maxCopies
               ? <button type="button" className="btn btn-primary w-full" onClick={print} disabled={busy || running || (!!caps.print && fits.length < n)}>{running ? "Printing" : `Print ${n} ${n === 1 ? "copy" : "copies"}`}</button>
               : <a className="btn btn-primary w-full" href="/pricing">{caps.canExport ? `Print more than ${caps.maxCopies} with Pro` : "See plans to print"}</a>}
@@ -147,7 +147,16 @@ export function PersonalisePanel({ projectId, spec, setVariables, list, setList,
   );
 }
 
-function useRuns(projectId: string) {
+const LAYOUT_NAME = { booklet: "booklets", two: "2 a sheet", four: "4 a sheet" };
+
+/** Start printing a list on the server. Returns what went wrong, if anything did. */
+export async function startRun(projectId: string, list: List, pattern: string, output: Output): Promise<string | null> {
+  const rows = list.table.rows.map((_, i) => rowValues(list.table, list.mapping, i));
+  const res = await fetch(`/api/projects/${projectId}/batches`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ rows, pattern, output }) });
+  return res.ok ? null : (await res.json().catch(() => null))?.error ?? "The run couldn't start. Try again.";
+}
+
+export function useRuns(projectId: string) {
   const [runs, setRuns] = useState<Run[]>([]);
   const reload = useCallback(async () => {
     const res = await fetch(`/api/projects/${projectId}/batches`).catch(() => null);
@@ -164,14 +173,14 @@ function useRuns(projectId: string) {
   return { runs, reload };
 }
 
-function RunRow({ run, reload }: { run: Run; reload: () => Promise<void> }) {
+export function RunRow({ run, reload }: { run: Run; reload: () => Promise<void> }) {
   const going = run.status === "queued" || run.status === "running";
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => { if (going) row.current?.scrollIntoView({ block: "nearest" }); }, [going]);
   return (
     <li ref={row} className="well mt-2 scroll-mb-4 !py-2.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="tabular-nums">{run.total} {run.total === 1 ? "copy" : "copies"}{run.output === "pdf" ? ", one PDF" : ""}</span>
+        <span className="tabular-nums">{run.total} {run.total === 1 ? "copy" : "copies"}{run.output === "pdf" ? ", one PDF" : run.output === "sheets" ? ", print sheets" : ""}</span>
         {run.status === "done" && <a className="link" href={`/api/batches/${run.id}`} download>Download</a>}
         {going && <button type="button" className="link" onClick={async () => { await fetch(`/api/batches/${run.id}`, { method: "DELETE" }).catch(() => {}); await reload(); }}>Cancel</button>}
       </div>

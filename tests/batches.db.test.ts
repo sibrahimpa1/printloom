@@ -60,6 +60,19 @@ describe("personalised runs", () => {
     expect([all.getPageCount(), all.getTitle()]).toEqual([12, "Card for"]);
   });
 
+  it("puts every copy on shared sheets, two sides at a time", async (ctx) => {
+    if (!up) ctx.skip();
+    const print = { target: "shop" as const, bleed: true, marks: true, layout: { kind: "four" as const, paper: "same" as const, sides: 1 as const, copies: 1 } };
+    const names = Array.from({ length: 9 }, (_, i) => `Guest ${i}`);
+    const cards = await batch(names, { output: "sheets", spec: { ...spec, print } });
+    await runBatch(cards.id);
+    const pdf = await PDFDocument.load(await readFile(batchFile(cards)));
+    expect([pdf.getPageCount(), pdf.getTitle()]).toEqual([3, "Card for"]);
+    const books = await batch(names.slice(0, 2), { output: "sheets", spec: { ...spec, print: { ...print, layout: { ...print.layout, kind: "booklet" } } } });
+    await runBatch(books.id);
+    expect((await PDFDocument.load(await readFile(batchFile(books)))).getPageCount()).toBe(4);
+  });
+
   it("carries on after a crash without printing finished copies again, and gives up in the end", async (ctx) => {
     if (!up) ctx.skip();
     const past = new Date(Date.now() - 1000);

@@ -16,7 +16,7 @@ const b = schema.batches, items = schema.batchItems;
 export const batchRequest = z.object({
   rows: z.array(z.record(z.string().regex(VARIABLE), z.string().max(300))).min(1).max(MAX_ROWS),
   pattern: z.string().max(120),
-  output: z.enum(["zip", "pdf"]),
+  output: z.enum(["zip", "pdf", "sheets"]),
 });
 
 export class BatchError extends Error {

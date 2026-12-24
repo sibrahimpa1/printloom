@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Download, Loader2, Printer, Redo2, Undo2, X, type LucideIcon } from "lucide-react";
 import type { DocSpec } from "@/lib/doc/types";
-import { attachmentName } from "@/lib/names";
+import type { SheetPlan } from "@/lib/doc/impose";
+import { saveFile } from "./save-file";
 import type { Conflict, SaveStatus } from "./use-project-state";
 
 export interface Capabilities {
   canExport: boolean; canGoogle: boolean; googleConfigured: boolean; googleConnected: boolean; demo: boolean; maxCopies: number;
   /** Without a server: PDFs come from the browser's own print dialog, and Google Sheets is out. */
-  print?: (copies: DocSpec[]) => Promise<void>;
+  print?: (copies: DocSpec[], how?: { plan?: SheetPlan; title?: string }) => Promise<void>;
 }
 export interface Mode<M extends string> { id: M; label: string; icon: LucideIcon; count?: number }
 
@@ -52,11 +53,7 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
         const j = await res.json().catch(() => ({}));
         return setMsg({ text: j.error ?? "The file couldn't be made. Try again.", href: j.upgrade, label: "See plans" });
       }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(await res.blob());
-      a.download = attachmentName(res.headers.get("content-disposition")) ?? `printloom.${format}`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      await saveFile(res, `printloom.${format}`);
     });
   };
   const google = () => {
@@ -83,7 +80,7 @@ export function EditorFrame<M extends string, S>({ projectId, title, onTitle, st
           <Link href="/app" className="md:!w-10 md:shrink-0 md:!bg-brand-50 md:!px-0 md:!text-brand-600 md:hover:!bg-brand-100"><ArrowLeft size={18} aria-hidden /><span className="md:sr-only">Products</span></Link>
           {modes.map((m, i) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => onMode(m.id)} className={`md:order-2 lg:!px-4 ${i ? "" : "md:ml-auto"} ${i === modes.length - 1 ? "md:mr-auto" : ""} md:!px-3`}>
-              <m.icon size={18} aria-hidden />{m.label}
+              <m.icon size={18} aria-hidden className="shrink-0 md:max-xl:hidden" />{m.label}
               {!!m.count && <span className="count" aria-label={`${m.count} to look at`}>{m.count}</span>}
             </button>
           ))}

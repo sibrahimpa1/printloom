@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, History, PenLine, Plus, Printer, Trash2, Users } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, History, ListChecks, PenLine, Plus, Printer, Trash2, Users } from "lucide-react";
 import { type Block, type BlockType, type DocSpec, type Page, type Theme, BLOCK_LABELS, blankBlock, newId } from "@/lib/doc/types";
 import { FONTS, STYLE_PRESETS } from "@/lib/doc/themes";
 import { mergeDocuments } from "@/lib/doc/diff";
@@ -16,14 +16,15 @@ import { PageThumb } from "./thumb";
 import { BlockFields, Check, InsertMenu } from "./block-fields";
 import { IssueList } from "./issues";
 import { CopiesGrid, PersonalisePanel, useFits, type List } from "./personalise";
+import { PrintPanel, SheetsGrid, useJob } from "./print-sheets";
 import { useVersions, versionTitle, VersionsPanel } from "./versions";
 import { Compare } from "./compare";
 import { Choice, IconButton, Range } from "./ui";
 
-type ModeId = "edit" | "check" | "personalise" | "versions";
+type ModeId = "edit" | "check" | "personalise" | "print" | "versions";
 type Tab = "block" | "page" | "design";
 interface EditorState { pageId?: string; blockId?: string | null; tab?: string; mode?: string }
-const MODES: ModeId[] = ["edit", "check", "personalise", "versions"];
+const MODES: ModeId[] = ["edit", "check", "personalise", "print", "versions"];
 const TABS: [Tab, string][] = [["block", "Block"], ["page", "Page"], ["design", "Design"]];
 
 const move = <T,>(list: T[], from: number, to: number): T[] => {
@@ -44,10 +45,12 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
   const [zoom, setZoom] = useState<"fit" | number>("fit");
   const [fixing, setFixing] = useState(false);
   const [list, setList] = useState<List | null>(null);
+  const [listed, setListed] = useState(true);
   const canvas = useRef<CanvasHandle>(null);
   const measure = useMeasure();
   const shown = useMemo(() => withSamples(spec), [spec]);
-  const fits = useFits(spec, list, mode === "personalise", measure);
+  const fits = useFits(spec, list, mode === "personalise" || (mode === "print" && listed), measure);
+  const job = useJob(spec, shown, listed ? list : null, fits);
   const versions = useVersions<DocSpec>(projectId, mode === "versions", save);
 
   const pageIndex = Math.max(0, spec.pages.findIndex((p) => p.id === pageId));
@@ -146,8 +149,9 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
 
   const modes: Mode<ModeId>[] = [
     { id: "edit", label: "Edit", icon: PenLine },
-    { id: "check", label: "Check", icon: Printer, count: issues.length },
+    { id: "check", label: "Check", icon: ListChecks, count: issues.length },
     { id: "personalise", label: "Personalise", icon: Users },
+    { id: "print", label: "Print", icon: Printer },
     { id: "versions", label: "Versions", icon: History },
   ];
 
@@ -197,11 +201,13 @@ export function DocEditor({ projectId, initial, version, editorState, caps, imag
     </div>
   ) : mode === "personalise" ? (
     <PersonalisePanel projectId={projectId} spec={spec} setVariables={(variables) => setSpec((s) => ({ ...s, variables }))} list={list} setList={setList} fits={fits} caps={caps} save={save} />
+  ) : mode === "print" ? (
+    <PrintPanel projectId={projectId} spec={spec} job={job} list={list} setLayout={(layout) => setPrint({ layout })} setListed={setListed} caps={caps} save={save} />
   ) : (
     <VersionsPanel v={versions} onRestore={restore} />
   );
 
-  const covered = mode === "personalise" && list ? <CopiesGrid spec={spec} list={list} fits={fits} /> : mode === "versions" && versions.picked ? <Compare then={versions.picked.spec} now={spec} title={versionTitle(versions.picked.version)} onChange={replace} /> : null;
+  const covered = mode === "personalise" && list ? <CopiesGrid spec={spec} list={list} fits={fits} /> : mode === "print" ? <SheetsGrid job={job} /> : mode === "versions" && versions.picked ? <Compare then={versions.picked.spec} now={spec} title={versionTitle(versions.picked.version)} onChange={replace} /> : null;
 
   return (
     <EditorFrame projectId={projectId} title={spec.title} onTitle={(title) => setSpec((s) => ({ ...s, title }))} {...rest} formats={["pdf", "docx"]} caps={caps} printable={shown} beforeExport={() => save()} modes={modes} mode={mode} onMode={setMode} panel={panel}>

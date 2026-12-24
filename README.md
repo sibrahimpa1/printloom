@@ -12,6 +12,7 @@ A studio for printables and spreadsheets: write a brief, get a planner, workbook
 - **Edit on the page.** Double-click a heading and type. Pages, blocks, colours, fonts, paper size and images sit in the panel beside it. Everything autosaves, with undo.
 - **Check for print.** Finds content that runs off the paper, images too small for their printed size, faint colours, missing bleed, leftover placeholders and calendars that are over. Most findings come with a fix, and Fix all is one undo step.
 - **Personalise.** Put `{{guest_name}}` in a design, add a CSV and see every copy before printing. Long names are shrunk to fit; missing values are flagged. Download one PDF each or one for the lot, with bleed and crop marks if the design has them.
+- **Print on real paper.** Fold a workbook into a booklet, or put two or four pages on a sheet with cut marks. See both sides of every sheet and how much paper it takes. A customer list is laid out so that one cut through the pile leaves the copies in list order.
 - **Versions.** Compare any earlier version page by page and word by word, bring back a single block, a page or everything, or open the old version as a copy.
 - **Check formulas.** Finds references that point nowhere, loops, totals that miss a row, numbers stored as text and figures typed over a formula.
 - **Run it.** Plans, monthly credits, Stripe billing, Google Sheets export and an admin area.
@@ -19,7 +20,8 @@ A studio for printables and spreadsheets: write a brief, get a planner, workbook
 | | |
 |---|---|
 | ![Personalised copies](docs/screenshots/personalise.png) | ![Comparing versions](docs/screenshots/versions.png) |
-| ![Formula check](docs/screenshots/formulas.png) | ![Products](docs/screenshots/products.png) |
+| ![A guest list on shared sheets](docs/screenshots/sheets.png) | ![Formula check](docs/screenshots/formulas.png) |
+| ![Products](docs/screenshots/products.png) | |
 
 ## Run it
 
@@ -107,6 +109,7 @@ Database tests need Postgres, and layout tests need Chrome. They are skipped whe
 ## Limits
 
 - The check covers what can be read from the document and its layout. It does not convert to CMYK or embed a print profile.
+- Shared sheets print pages edge to edge without bleed, so an office printer leaves its usual white margin. Thick booklets are not adjusted for the way inner sheets creep outwards.
 - Personalised runs are for documents, not spreadsheets.
 - Word files hold PNG, JPG and GIF images. WEBP and SVG leave a marked line where the picture goes; the PDF has them.
 - Uploaded images live on a disk volume, so several web servers need shared storage.

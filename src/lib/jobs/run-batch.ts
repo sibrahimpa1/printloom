@@ -9,6 +9,8 @@ import { inlineImages } from "../storage";
 import { personalise } from "../doc/personalise";
 import { runTitle } from "../doc/text";
 import { docSpecSchema, type DocSpec } from "../doc/types";
+import { layoutOf, planSheets, withoutBleed } from "../doc/impose";
+import { imposePdf } from "../export/impose";
 import { withLayout } from "../export/measure";
 import { pagePdf } from "../export/pdf";
 import { logActivity } from "../activity";
@@ -25,7 +27,8 @@ const folder = (id: string) => {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("Invalid batch id");
   return resolve(env.storageDir, "batches", id);
 };
-export const batchFile = (batch: { id: string; output: "zip" | "pdf" }) => join(folder(batch.id), `result.${batch.output}`);
+export const fileType = (output: "zip" | "pdf" | "sheets") => (output === "zip" ? "zip" : "pdf");
+export const batchFile = (batch: { id: string; output: "zip" | "pdf" | "sheets" }) => join(folder(batch.id), `result.${fileType(batch.output)}`);
 const copyPath = (id: string, position: number) => join(folder(id), `${position}.pdf`);
 const exists = (p: string) => stat(p).then((s) => s.size > 0, () => false);
 
@@ -48,7 +51,7 @@ export async function runBatch(id: string): Promise<void> {
   const keep = async () => (await db.update(b).set({ leaseUntil: lease }).where(mine).returning({ id: b.id })).length > 0;
 
   try {
-    const spec = docSpecSchema.parse(batch.spec);
+    const stored = docSpecSchema.parse(batch.spec), spec = batch.output === "sheets" ? withoutBleed(stored) : stored;
     await mkdir(folder(id), { recursive: true });
     const images = await inlineImages(spec, batch.userId);
     const rows = await db.select().from(items).where(eq(items.batchId, id)).orderBy(asc(items.position));
@@ -69,7 +72,7 @@ export async function runBatch(id: string): Promise<void> {
       if (!owned) return;
     }
     if (!(await keep())) return;
-    await writeWhole(batchFile(batch), batch.output === "zip" ? await zip(id, rows) : await merge(id, rows, spec));
+    await writeWhole(batchFile(batch), batch.output === "zip" ? await zip(id, rows) : batch.output === "pdf" ? await merge(id, rows, spec) : await sheets(id, rows, spec));
     const done = await db.update(b).set({ status: "done", leaseUntil: null, finishedAt: new Date() }).where(mine).returning({ id: b.id });
     if (!done.length) return;
     await logActivity(batch.userId, "batch.finished", { batchId: id, projectId: batch.projectId, copies: rows.length });
@@ -96,6 +99,12 @@ async function merge(id: string, rows: Row[], spec: DocSpec): Promise<Uint8Array
     for (const p of await out.copyPages(copy, copy.getPageIndices())) out.addPage(p);
   }
   return out.save();
+}
+
+/** Every copy on shared paper. After one cut the piles are in list order. */
+function sheets(id: string, rows: Row[], spec: DocSpec): Promise<Uint8Array> {
+  const plan = planSheets(spec.pages.length, rows.length, layoutOf(spec), spec.theme.pageSize);
+  return imposePdf(plan, runTitle(spec), (copy) => readFile(copyPath(id, rows[copy].position)));
 }
 
 /** Pick up batches whose worker died, and give up after a few tries. */

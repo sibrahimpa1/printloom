@@ -124,7 +124,7 @@ export const batches = pgTable("batches", {
   status: text("status", { enum: ["queued", "running", "done", "failed", "canceled"] }).notNull().default("queued"),
   /** The product as it was when the run started, so later edits don't mix into it. */
   spec: jsonb("spec").notNull(),
-  output: text("output", { enum: ["zip", "pdf"] }).notNull(),
+  output: text("output", { enum: ["zip", "pdf", "sheets"] }).notNull(),
   total: integer("total").notNull(),
   error: text("error"),
   attempts: integer("attempts").notNull().default(0),

@@ -1,6 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
+import { PDFDocument } from "pdf-lib";
+import { closeBrowser } from "@/lib/export/pdf";
 
 const jar = { token: "" };
 vi.mock("next/headers", () => ({
@@ -24,7 +26,7 @@ import type { DocSpec } from "@/lib/doc/types";
 import type { SheetSpec } from "@/lib/sheet/types";
 import { createApi } from "../demo/api";
 import { memoryStore } from "../demo/store";
-import { databaseUp, doc, dropUser, makeUser } from "./helpers";
+import { databaseUp, doc, dropUser, makeUser, chromeUp } from "./helpers";
 
 /** The static demo answers the editors' API calls itself. Everything it says has to be what the server would say. */
 let up = false;
@@ -38,6 +40,7 @@ beforeAll(async () => {
   await db.insert(schema.sessions).values({ id: createHash("sha256").update(jar.token).digest("hex"), userId, expiresAt: new Date(Date.now() + 600_000) });
 });
 afterAll(async () => {
+  await closeBrowser();
   if (up) await dropUser(userId);
   await sql.end({ timeout: 2 });
 });
@@ -167,6 +170,18 @@ describe("the demo's stand-in for the API", () => {
     const names = [await server(ask(id)), await demo.fetch(ask(id))].map((r) => r.headers.get("content-disposition"));
     expect(names[1]).toBe(names[0]);
     expect(attachmentName(names[0])).toBe("наша-кухиња.docx");
+  });
+
+  it("downloads shared sheets from the server, and refuses more pages than a printer should get", async (c) => {
+    if (!up || !chromeUp()) c.skip();
+    const print = (copies: number) => ({ target: "home" as const, bleed: false, marks: false, layout: { kind: "booklet" as const, paper: "same" as const, sides: 2 as const, copies } });
+    const page = (id: string) => ({ id, layout: "standard" as const, blocks: [] });
+    const { id, send } = await pair(doc([], { title: "Zine", print: print(3), pages: ["a", "b", "c", "d", "e"].map(page) }));
+    const res = await server(send("GET", "/export?format=pdf&sheets=1")(id));
+    expect(attachmentName(res.headers.get("content-disposition"))).toBe("zine-booklet.pdf");
+    expect((await PDFDocument.load(await res.arrayBuffer())).getPageCount()).toBe(12);
+    const big = await pair(doc([], { print: print(500), pages: Array.from({ length: 9 }, (_, i) => page(`p${i}`)) }));
+    expect((await server(big.send("GET", "/export?format=pdf&sheets=1")(big.id))).status).toBe(400);
   });
 
   it("makes the same Word and Excel files", async (c) => {

@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { fail } from "@/lib/api";
 import { getUser } from "@/lib/auth/session";
 import { cancelBatch, getBatch } from "@/lib/batches";
-import { batchFile } from "@/lib/jobs/run-batch";
+import { batchFile, fileType } from "@/lib/jobs/run-batch";
 
 export const runtime = "nodejs";
 type Ctx = { params: Promise<{ id: string }> };
@@ -23,7 +23,7 @@ export async function GET(_: Request, { params }: Ctx) {
     headers: {
       "content-type": batch.output === "zip" ? "application/zip" : "application/pdf",
       "content-length": String(size),
-      "content-disposition": `attachment; filename="printloom-${batch.total}-copies.${batch.output}"`,
+      "content-disposition": `attachment; filename="printloom-${batch.total}-copies.${fileType(batch.output)}"`,
       "cache-control": "no-store",
     },
   });

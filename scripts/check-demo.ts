@@ -57,6 +57,21 @@ try {
     await page.getByRole("button", { name: /^Print 18 copies/ }).click();
     await page.locator("iframe[title=Print]").waitFor({ state: "attached" });
 
+    // The same cards, four to a sheet; then the workbook as a booklet.
+    const printed = () => page.waitForFunction(() => (document.querySelector("iframe[title=Print]") as HTMLIFrameElement | null)?.srcdoc.match(/class="side"/g)?.length);
+    await mode(page, "Print");
+    await page.getByRole("button", { name: "Sheet 1, front: turn over" }).click();
+    await page.getByRole("button", { name: "Sheet 1, back: turn over" }).waitFor();
+    await fits();
+    await page.getByRole("button", { name: "Print 5 sheets" }).click();
+    assert.equal(await (await printed()).jsonValue(), 10);
+    await page.goto(SITE);
+    await mode(page, "Print");
+    await page.getByRole("button", { name: "Booklet" }).click();
+    await page.getByRole("button", { name: "Print 2 sheets" }).waitFor();
+    await fits();
+    await saved();
+
     await page.goto(`${SITE}#/app/projects/household-budget`);
     await mode(page, "Check");
     await page.getByText("2 problems").waitFor();
